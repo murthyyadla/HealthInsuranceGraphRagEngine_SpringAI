@@ -1,0 +1,11 @@
+build/
+.gradle/
+.env
+database/
+*.iml
+.idea/
+.vscode/
+.DS_Store
+myhealthinsure_architecture.txt
+myhealthinsure_langgraph_map.png
+target/

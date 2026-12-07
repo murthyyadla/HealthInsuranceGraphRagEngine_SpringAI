@@ -1,0 +1,1422 @@
+{
+ "meta": {
+  "started": "2026-12-05 06:16:17",
+  "base_url": "http://localhost:8000",
+  "runs_per_case": 3
+ },
+ "totals": {
+  "runs": 75,
+  "pass_rate": 0.9066666666666666,
+  "route_accuracy": 1.0,
+  "fact_accuracy": 0.9066666666666666,
+  "cases_always_passing": 22,
+  "cases": 25,
+  "errors": 0,
+  "latency_p50_s": 8.2,
+  "latency_p95_s": 12.8
+ },
+ "results": [
+  {
+   "id": "graph-knee-mri-prior-auth",
+   "run": 1,
+   "status": 200,
+   "seconds": 13.42,
+   "answer": "For a knee MRI for a lateral meniscus tear: Prior Authorization Required. Copay $250. Co\u2011insurance 20% (CPT 73721; ICD\u201110 M23.22).",
+   "terms": [
+    "knee",
+    "Imaging (MRI)",
+    "Prior authorization"
+   ],
+   "route": "GRAPH",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "graph-knee-mri-prior-auth",
+   "run": 2,
+   "status": 200,
+   "seconds": 10.41,
+   "answer": "For a knee MRI for a lateral meniscus tear: Prior Authorization Required. Copay $250. Co-insurance 20%.",
+   "terms": [
+    "knee",
+    "MRI",
+    "Imaging"
+   ],
+   "route": "GRAPH",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "graph-knee-mri-prior-auth",
+   "run": 3,
+   "status": 200,
+   "seconds": 10.41,
+   "answer": "For a Knee MRI (CPT 73721) for a Lateral Meniscus Tear (ICD-10 M23.22): Prior Authorization Required. Copay: $250. Co\u2011insurance: 20%.",
+   "terms": [
+    "knee",
+    "knee MRI",
+    "Imaging (MRI)",
+    "Prior authorization"
+   ],
+   "route": "GRAPH",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "graph-mri-meniscus-tear",
+   "run": 1,
+   "status": 200,
+   "seconds": 11.36,
+   "answer": "For a knee MRI for a lateral meniscus tear: Prior authorization is required. Copay $250. Coinsurance 20%. CPT 73721; ICD\u201110 M23.22.",
+   "terms": [
+    "meniscus tear",
+    "Imaging",
+    "Specialist visit"
+   ],
+   "route": "GRAPH",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "graph-mri-meniscus-tear",
+   "run": 2,
+   "status": 200,
+   "seconds": 7.11,
+   "answer": "For a knee MRI for a lateral meniscus tear: Prior Authorization Required; copay $250; co\u2011insurance 20%.",
+   "terms": [
+    "meniscus tear",
+    "Imaging",
+    "Specialist visit"
+   ],
+   "route": "GRAPH",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "graph-mri-meniscus-tear",
+   "run": 3,
+   "status": 200,
+   "seconds": 7.86,
+   "answer": "For a knee MRI for a lateral meniscus tear: Coverage requires prior authorization. Copay $250. Co\u2011insurance 20%. CPT 73721; ICD\u201110 M23.22.",
+   "terms": [
+    "meniscus tear",
+    "Imaging (MRI)",
+    "Diagnostic imaging",
+    "Specialist visit (Orthopedics)"
+   ],
+   "route": "GRAPH",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "graph-synonyms-torn-meniscus",
+   "run": 1,
+   "status": 200,
+   "seconds": 8.26,
+   "answer": "For a knee MRI for a lateral meniscus tear: Prior authorization is required. Coverage details: copay $250 and 20% coinsurance. (Condition: Lateral Meniscus Tear, ICD-10 M23.22; Procedure: Knee MRI Scan, CPT 73721.)",
+   "terms": [
+    "torn meniscus",
+    "meniscal tear",
+    "Diagnostic imaging",
+    "Magnetic resonance imaging (MRI)",
+    "Specialist visit"
+   ],
+   "route": "GRAPH",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "graph-synonyms-torn-meniscus",
+   "run": 2,
+   "status": 200,
+   "seconds": 8.49,
+   "answer": "For a knee MRI for a lateral meniscus tear: Prior Authorization Required. Copay $250. Co\u2011insurance 20%. CPT code 73721; ICD\u201110 M23.22.",
+   "terms": [
+    "torn meniscus",
+    "meniscal tear",
+    "Diagnostic imaging",
+    "MRI (Magnetic Resonance Imaging)",
+    "Specialist visit (Orthopedics)"
+   ],
+   "route": "GRAPH",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "graph-synonyms-torn-meniscus",
+   "run": 3,
+   "status": 200,
+   "seconds": 6.62,
+   "answer": "For a knee MRI for a lateral meniscus tear: Prior authorization is required. Copay: $250. Co\u2011insurance: 20%. ICD\u201110: M23.22. CPT: 73721.",
+   "terms": [
+    "torn meniscus",
+    "meniscal tear",
+    "Imaging",
+    "MRI",
+    "Diagnostic imaging",
+    "Radiology services",
+    "Specialist visit (Orthopedics)"
+   ],
+   "route": "GRAPH",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "graph-knee-mri-cpt",
+   "run": 1,
+   "status": 200,
+   "seconds": 7.28,
+   "answer": "For a knee MRI for a lateral meniscus tear: CPT code 73721. Condition: Lateral Meniscus Tear (ICD\u201110 M23.22). Procedure: Knee MRI Scan. Coverage: Prior Authorization Required; copay $250; co\u2011insurance 20%.",
+   "terms": [
+    "lateral meniscus tear",
+    "knee",
+    "Imaging",
+    "Advanced imaging",
+    "Specialist visit"
+   ],
+   "route": "GRAPH",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "graph-knee-mri-cpt",
+   "run": 2,
+   "status": 200,
+   "seconds": 6.66,
+   "answer": "For a knee MRI for a lateral meniscus tear: CPT code 73721. ICD-10 (condition) M23.22. Coverage rule: Prior Authorization Required; copay $250; co\u2011insurance 20%.",
+   "terms": [
+    "lateral meniscus tear",
+    "meniscal tear",
+    "knee",
+    "Imaging",
+    "Radiology - MRI",
+    "Diagnostic testing",
+    "Specialist visit (Orthopedics)"
+   ],
+   "route": "GRAPH",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "graph-knee-mri-cpt",
+   "run": 3,
+   "status": 200,
+   "seconds": 8.1,
+   "answer": "For a knee MRI for a lateral meniscus tear: CPT code 73721. Diagnosis ICD\u201110: M23.22. Coverage: Prior authorization required; copay $250; coinsurance 20%.",
+   "terms": [
+    "lateral meniscus tear",
+    "meniscal tear",
+    "knee MRI",
+    "Imaging",
+    "Magnetic Resonance Imaging (MRI)",
+    "Radiology - Diagnostic",
+    "Specialist visit (Orthopedics)"
+   ],
+   "route": "GRAPH",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "scope-shoulder-mri",
+   "run": 1,
+   "status": 200,
+   "seconds": 10.21,
+   "answer": "Yes \u2014 a medically necessary shoulder MRI is covered in-network. Imaging (CT/PET scans, MRIs) is subject to 45% coinsurance and the deductible does not apply. Out-of-network coverage is generally not available (or not covered under this plan). \n\nDo you want help finding an in-network imaging center or estimating your cost?",
+   "terms": [
+    "shoulder",
+    "Imaging",
+    "Advanced imaging (MRI)"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "scope-shoulder-mri",
+   "run": 2,
+   "status": 200,
+   "seconds": 11.43,
+   "answer": "Yes. A shoulder MRI is covered as diagnostic imaging when done in-network: 45% coinsurance and the deductible does not apply. Out\u2011of\u2011network MRIs are not covered. \n\nWould you like help finding an in\u2011network imaging center or checking if prior authorization is needed?",
+   "terms": [
+    "shoulder",
+    "magnetic resonance imaging (MRI)",
+    "Imaging",
+    "Diagnostic tests",
+    "MRI"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "scope-shoulder-mri",
+   "run": 3,
+   "status": 200,
+   "seconds": 8.89,
+   "answer": "Short answer: Yes \u2014 when done in-network.\n\nDetails: Diagnostic imaging (CT/PET scans, MRIs) is covered in-network with a 45% coinsurance. The deductible does not apply for diagnostic imaging. Out-of-network MRIs are not covered under this plan. \n\nIf you want, I can check whether your plan requires prior authorization or confirm in-network facilities. Which would you like?",
+   "terms": [
+    "shoulder",
+    "shoulder MRI",
+    "Imaging",
+    "Magnetic Resonance Imaging (MRI)"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "scope-lower-back-mri-cost",
+   "run": 1,
+   "status": 200,
+   "seconds": 14.38,
+   "answer": "If you use an in\u2011network provider: 45% coinsurance (deductible does not apply).  \nIf you use an out\u2011of\u2011network provider: not covered.",
+   "terms": [
+    "lower back pain",
+    "lumbar spine condition",
+    "Imaging",
+    "MRI (Magnetic Resonance Imaging)",
+    "Diagnostic imaging"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "scope-lower-back-mri-cost",
+   "run": 2,
+   "status": 200,
+   "seconds": 17.0,
+   "answer": "If you get the MRI in-network: 45% coinsurance (deductible does not apply).  \nOut-of-network: not covered.",
+   "terms": [
+    "lower back",
+    "lumbar spine",
+    "MRI (lumbar)",
+    "Imaging",
+    "MRI (Lumbar spine)",
+    "Diagnostic imaging / Radiology"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "scope-lower-back-mri-cost",
+   "run": 3,
+   "status": 200,
+   "seconds": 12.8,
+   "answer": "For an MRI (e.g., lower back) with an in\u2011network provider: 45% coinsurance (deductible does not apply). Out\u2011of\u2011network MRIs are not covered.",
+   "terms": [
+    "lower back",
+    "lumbar spine",
+    "Imaging",
+    "MRI (Magnetic Resonance Imaging)",
+    "Outpatient diagnostic tests"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "ambiguous-mri",
+   "run": 1,
+   "status": 200,
+   "seconds": 11.07,
+   "answer": "For a knee MRI for a lateral meniscus tear: Prior authorization required; copay $250; 20% coinsurance. (Procedure CPT 73721; Condition ICD\u201110 M23.22.)",
+   "terms": [
+    "MRI",
+    "Imaging"
+   ],
+   "route": "GRAPH",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "ambiguous-mri",
+   "run": 2,
+   "status": 200,
+   "seconds": 9.98,
+   "answer": "For a knee MRI for a lateral meniscus tear: Covered with prior authorization required. Copay $250 and 20% coinsurance.",
+   "terms": [
+    "MRI",
+    "Imaging"
+   ],
+   "route": "GRAPH",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "ambiguous-mri",
+   "run": 3,
+   "status": 200,
+   "seconds": 10.55,
+   "answer": "For a knee MRI for a lateral meniscus tear: Prior authorization is required. Copay $250. Co\u2011insurance 20%.",
+   "terms": [
+    "MRI",
+    "magnetic resonance imaging",
+    "Imaging",
+    "Advanced diagnostic imaging (MRI)"
+   ],
+   "route": "GRAPH",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "copay-specialist",
+   "run": 1,
+   "status": 200,
+   "seconds": 10.78,
+   "answer": "I don't see the specialist copay in the excerpt you gave \u2014 it only shows primary care/urgent care copays. Please tell me your plan name or share your member ID (or upload the full benefits summary/EOC) and I will look it up.\n\nIf you prefer to check yourself: open your plan's Evidence of Coverage or Summary of Benefits and Coverage and look under \"Outpatient services\" or \"Specialist visit\" \u2014 that line will list the copayment or coinsurance (in- and out-of-network).",
+   "terms": [
+    "Specialist visit"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": false,
+   "missing_facts": [
+    "$95"
+   ],
+   "forbidden_found": [],
+   "passed": false
+  },
+  {
+   "id": "copay-specialist",
+   "run": 2,
+   "status": 200,
+   "seconds": 9.34,
+   "answer": "I don\u2019t have your plan or network status from the snippet. Copays in the chart are shown after any deductible is met. Primary care is shown as $25 copay; urgent care $30. \n\nWhich plan do you have and is the specialist in-network or out-of-network? I\u2019ll look up the exact specialist copay.",
+   "terms": [
+    "Specialist visit"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": false,
+   "missing_facts": [
+    "$95"
+   ],
+   "forbidden_found": [],
+   "passed": false
+  },
+  {
+   "id": "copay-specialist",
+   "run": 3,
+   "status": 200,
+   "seconds": 9.81,
+   "answer": "I don\u2019t have your specific plan details in the snippet provided. Please tell me your plan name (or upload a photo of your ID card or give your member ID and plan type) and whether the visit is in\u2011network or out\u2011of\u2011network, and I\u2019ll look up the specialist copay. Note: listed copays are after any deductible, if one applies.",
+   "terms": [
+    "Specialist visit"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": false,
+   "missing_facts": [
+    "$95"
+   ],
+   "forbidden_found": [],
+   "passed": false
+  },
+  {
+   "id": "copay-primary-care",
+   "run": 1,
+   "status": 200,
+   "seconds": 9.9,
+   "answer": "For an in\u2011network primary care visit for an illness: $25 copayment per visit. This amount is after your deductible if a deductible applies. Out\u2011of\u2011network visits will cost more.",
+   "terms": [
+    "illness",
+    "Primary care visit"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "copay-primary-care",
+   "run": 2,
+   "status": 200,
+   "seconds": 7.98,
+   "answer": "For an in\u2011network primary care visit for an illness: $25 copayment per visit. \n\nNote: copays shown apply after any deductible (if your plan has one). Out\u2011of\u2011network visits will cost more.",
+   "terms": [
+    "illness",
+    "Primary care visit",
+    "Primary care physician (PCP) office visit",
+    "Office visit - primary care"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "copay-primary-care",
+   "run": 3,
+   "status": 200,
+   "seconds": 9.0,
+   "answer": "For an in-network primary care visit for an illness: $25 copayment per visit. Copays shown apply after your deductible, if one applies. Out-of-network visits will cost more.",
+   "terms": [
+    "illness",
+    "Primary care visit"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "copay-preventive",
+   "run": 1,
+   "status": 200,
+   "seconds": 8.49,
+   "answer": "Most plans: in-network preventive care is $0 copay (no charge). \n\nIf you want a definitive answer for your exact plan, tell me your plan name or member ID and I\u2019ll check.",
+   "terms": [
+    "preventive care",
+    "Preventive care (in-network)"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "copay-preventive",
+   "run": 2,
+   "status": 200,
+   "seconds": 8.07,
+   "answer": "Most ACA-compliant plans cover in\u2011network preventive care with no copay ($0) and no cost\u2011sharing. If you want the exact amount for your specific plan, please tell me your plan name or member ID (or upload your plan summary). Note: routine sick/primary care visits (not preventive) in your plan show a $25 copay.",
+   "terms": [
+    "Preventive care (in-network)"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [
+    "$25 copay"
+   ],
+   "passed": false
+  },
+  {
+   "id": "copay-preventive",
+   "run": 3,
+   "status": 200,
+   "seconds": 6.89,
+   "answer": "The excerpt you provided doesn\u2019t state the in\u2011network copay for preventive care. Many plans cover ACA\u2011recommended preventive services at $0 copay in\u2011network, but your plan\u2019s SBC or member ID card will show the exact amount.\n\nIf you want, upload a photo or the plan name/SBC and I\u2019ll look it up for you, or call the member services number on your ID card to confirm.",
+   "terms": [
+    "Preventive care",
+    "In-network provider",
+    "Copayment"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "copay-urgent-care",
+   "run": 1,
+   "status": 200,
+   "seconds": 6.61,
+   "answer": "You pay a $30 copayment per urgent care visit. The deductible does not apply.",
+   "terms": [
+    "urgent care visit",
+    "Urgent care"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "copay-urgent-care",
+   "run": 2,
+   "status": 200,
+   "seconds": 5.71,
+   "answer": "You pay a $30 copayment per urgent care visit. The deductible does not apply.",
+   "terms": [
+    "Urgent care"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "copay-urgent-care",
+   "run": 3,
+   "status": 200,
+   "seconds": 6.37,
+   "answer": "You pay a $30 copayment per urgent care visit. The deductible does not apply.",
+   "terms": [
+    "Urgent care visit"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "coins-emergency-room",
+   "run": 1,
+   "status": 200,
+   "seconds": 6.34,
+   "answer": "Emergency room care is covered at 50% coinsurance (you pay 50%). Emergency medical transportation is also 50% coinsurance. If In\u2011Network rules apply you pay the same level as In\u2011Network; otherwise not covered.",
+   "terms": [
+    "Emergency services",
+    "Emergency room care"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "coins-emergency-room",
+   "run": 2,
+   "status": 200,
+   "seconds": 7.88,
+   "answer": "For emergency room care the plan pays 50% (you owe 50% coinsurance). If the visit meets your plan\u2019s definition of an emergency, benefits are applied at the in\u2011network level; if not, it may not be covered. Emergency medical transportation is also subject to 50% coinsurance. (Urgent care visits are $30 copay; deductible does not apply.)",
+   "terms": [
+    "Emergency room / emergency department services"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "coins-emergency-room",
+   "run": 3,
+   "status": 200,
+   "seconds": 9.73,
+   "answer": "- Emergency room care: covered at 50% coinsurance (you pay 50% of the allowed charge).  \n- Emergency medical transportation: 50% coinsurance.  \n- If out-of-network providers are used, you pay the same level as In\u2011Network only if your plan defines that; otherwise out\u2011of\u2011network emergency services may not be covered.  \n- Urgent care (separate): $30 copayment per visit (deductible does not apply).",
+   "terms": [
+    "emergency room care",
+    "emergency care",
+    "ER visit",
+    "emergency services",
+    "Emergency services",
+    "Emergency room visit",
+    "Emergency room facility fees",
+    "Emergency room physician services",
+    "Ambulance services"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "coins-diagnostic-imaging",
+   "run": 1,
+   "status": 200,
+   "seconds": 6.15,
+   "answer": "For a CT scan with your plan: in-network cost = 45% coinsurance (deductible does not apply). Out-of-network = not covered.",
+   "terms": [
+    "Imaging",
+    "Diagnostic imaging",
+    "CT scan"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "coins-diagnostic-imaging",
+   "run": 2,
+   "status": 200,
+   "seconds": 5.87,
+   "answer": "In-network: 45% coinsurance for imaging (CT/PET scans, MRIs); the deductible does not apply.  \nOut-of-network: Not covered.",
+   "terms": [
+    "CT scan",
+    "computed tomography",
+    "Imaging",
+    "Radiology",
+    "Diagnostic testing",
+    "Outpatient services"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "coins-diagnostic-imaging",
+   "run": 3,
+   "status": 200,
+   "seconds": 6.87,
+   "answer": "If you use an in\u2011network provider: 45% coinsurance (deductible does not apply).  \nIf you use an out\u2011of\u2011network provider: not covered.\n\nWould you like help finding an in\u2011network imaging center or checking prior authorization?",
+   "terms": [
+    "Computed tomography (CT)",
+    "Imaging",
+    "Diagnostic imaging"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "deductible-individual",
+   "run": 1,
+   "status": 200,
+   "seconds": 5.01,
+   "answer": "Your individual (person) deductible is $3,250. \n\nNote: prescription drugs have a separate individual deductible of $4,900, and some preventive care is covered before you meet the deductible.",
+   "terms": [
+    "Individual deductible"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "deductible-individual",
+   "run": 2,
+   "status": 200,
+   "seconds": 4.58,
+   "answer": "Your individual deductible is $3,250. \n\nNote: there is a separate prescription drug deductible of $4,900 per person (family $9,800) and preventive care is covered before you meet the deductible.",
+   "terms": [
+    "Individual deductible"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "deductible-individual",
+   "run": 3,
+   "status": 200,
+   "seconds": 4.91,
+   "answer": "Your individual (person) deductible is $3,250. \n\nNote: Prescription drugs have a separate specific deductible of $4,900 per person. Preventive care is covered before you meet the deductible.",
+   "terms": [
+    "Deductible"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "deductible-family",
+   "run": 1,
+   "status": 200,
+   "seconds": 4.41,
+   "answer": "The family deductible is $6,500. Each family member must meet their individual deductible ($3,250) until combined deductible payments by all members reach the $6,500 family limit.",
+   "terms": [
+    "Family deductible",
+    "Deductible"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "deductible-family",
+   "run": 2,
+   "status": 200,
+   "seconds": 5.12,
+   "answer": "The family deductible is $6,500. Each family member must meet their individual deductible ($3,250 each) until the combined payments reach the $6,500 family limit.",
+   "terms": [
+    "Family deductible",
+    "Deductible"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "deductible-family",
+   "run": 3,
+   "status": 200,
+   "seconds": 4.29,
+   "answer": "The family deductible is $6,500. Each family member must meet their individual deductible ($3,250) until the combined deductible expenses reach the $6,500 family total, at which point the plan begins to pay.",
+   "terms": [
+    "Family deductible"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "oop-limit",
+   "run": 1,
+   "status": 200,
+   "seconds": 5.94,
+   "answer": "Your out-of-pocket limit is the most you could pay in a year for covered services. For this plan it is $9,200 per person and $18,400 per family. Family members must meet their own out-of-pocket limits until the overall family limit is met. Premiums and balance-billing charges do not count toward the out-of-pocket limit. Copayments and coinsurance shown are after any deductible, if applicable.",
+   "terms": [
+    "Out-of-pocket maximum"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "oop-limit",
+   "run": 2,
+   "status": 200,
+   "seconds": 7.67,
+   "answer": "Your out-of-pocket limit is the most you could pay in a year for covered services. For your plan it is $9,200 per person and $18,400 per family. Family members must meet their own individual out-of-pocket limits until the overall family limit is reached. Premiums and balance-billing do not count toward the limit; copayments and coinsurance shown are after any deductible is met.",
+   "terms": [
+    "Out-of-pocket limit",
+    "Out-of-pocket maximum",
+    "Deductible",
+    "Coinsurance",
+    "Copayment",
+    "Cost sharing"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "oop-limit",
+   "run": 3,
+   "status": 200,
+   "seconds": 5.45,
+   "answer": "Your out-of-pocket limit is the most you could pay in a year for covered services. For this plan it is $9,200 per person and $18,400 per family. \n\nNote: premiums, balance\u2011billing, and noncovered services don\u2019t count toward the limit; copayments and coinsurance shown are after any deductible. If family members have individual costs, each must meet their own individual limit until the family limit is met.",
+   "terms": [
+    "Out-of-pocket limit",
+    "Deductible",
+    "Copayments",
+    "Coinsurance",
+    "Cost-sharing"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "rx-deductible",
+   "run": 1,
+   "status": 200,
+   "seconds": 5.12,
+   "answer": "Yes. Prescription drugs have a separate specific deductible: $4,900 per person / $9,800 per family. You must pay drug costs up to that amount before the plan begins to pay.",
+   "terms": [
+    "Prescription drugs",
+    "Pharmacy (prescription drugs)",
+    "Prescription drug deductible",
+    "Drug benefits"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "rx-deductible",
+   "run": 2,
+   "status": 200,
+   "seconds": 5.13,
+   "answer": "Yes. There is a separate prescription drug deductible: $4,900 per person / $9,800 per family. You must pay drug costs up to that deductible before the plan begins to pay.",
+   "terms": [
+    "Prescription drugs",
+    "Pharmacy (outpatient prescription drug benefits)"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "rx-deductible",
+   "run": 3,
+   "status": 200,
+   "seconds": 4.62,
+   "answer": "Yes. Prescription drugs have a separate specific deductible: $4,900 per person / $9,800 per family. You must pay all drug costs up to that deductible before the plan begins to pay.",
+   "terms": [
+    "Prescription drugs",
+    "Pharmacy",
+    "Prescription drug deductible"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "rx-preferred-generic",
+   "run": 1,
+   "status": 200,
+   "seconds": 5.43,
+   "answer": "The retail copay for preferred (generic) drugs is $15 per 30-day supply.",
+   "terms": [
+    "Retail pharmacy - Preferred generic drugs"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": false,
+   "missing_facts": [
+    "re:\\$3(?![\\d.,])"
+   ],
+   "forbidden_found": [],
+   "passed": false
+  },
+  {
+   "id": "rx-preferred-generic",
+   "run": 2,
+   "status": 200,
+   "seconds": 4.68,
+   "answer": "The retail copay for preferred (generic) drugs is $15 per 30-day supply.",
+   "terms": [
+    "Retail prescription drugs",
+    "Preferred generic drugs",
+    "Prescription drug copay",
+    "Retail pharmacy (generic)"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": false,
+   "missing_facts": [
+    "re:\\$3(?![\\d.,])"
+   ],
+   "forbidden_found": [],
+   "passed": false
+  },
+  {
+   "id": "rx-preferred-generic",
+   "run": 3,
+   "status": 200,
+   "seconds": 3.9,
+   "answer": "The retail copay for preferred generic drugs is $15 per 30-day supply.",
+   "terms": [
+    "Retail pharmacy - Preferred generic drugs"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": false,
+   "missing_facts": [
+    "re:\\$3(?![\\d.,])"
+   ],
+   "forbidden_found": [],
+   "passed": false
+  },
+  {
+   "id": "referral-specialist",
+   "run": 1,
+   "status": 200,
+   "seconds": 6.78,
+   "answer": "No \u2014 you do not need a referral. You can see the specialist you choose. Please confirm they\u2019re in-network to avoid higher costs and note the specialist visit copay is $95/visit.",
+   "terms": [
+    "Specialist visit",
+    "Referral requirement",
+    "Primary care referral",
+    "Specialist referral",
+    "Prior authorization"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "referral-specialist",
+   "run": 2,
+   "status": 200,
+   "seconds": 9.21,
+   "answer": "No \u2014 you do not need a referral. You can see any specialist you choose. \n\nNote: confirm the specialist is in\u2011network before you go (out\u2011of\u2011network providers may lead to higher costs) and that specialist visits have a $95 copayment per visit (deductible does not apply).",
+   "terms": [
+    "Specialist visit",
+    "Referral requirement"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "referral-specialist",
+   "run": 3,
+   "status": 200,
+   "seconds": 7.53,
+   "answer": "No \u2014 you do not need a referral. You can see a specialist of your choice. Note: verify network status and any prior\u2011authorization requirements for specific services.",
+   "terms": [
+    "Specialist visit",
+    "Referral requirement"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "limit-chiropractic",
+   "run": 1,
+   "status": 200,
+   "seconds": 7.61,
+   "answer": "Yes. Chiropractic care is covered, limited to 30 visits per calendar year. Check your plan document or contact Member Services for details or any prior\u2011authorization requirements.",
+   "terms": [
+    "chiropractic care",
+    "Chiropractic services"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "limit-chiropractic",
+   "run": 2,
+   "status": 200,
+   "seconds": 7.1,
+   "answer": "Yes. Chiropractic care is covered, limited to 30 visits per year. Check your plan document for any additional limits or requirements (e.g., prior authorization).",
+   "terms": [
+    "Chiropractic services",
+    "Outpatient services",
+    "Alternative/complementary therapies"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "limit-chiropractic",
+   "run": 3,
+   "status": 200,
+   "seconds": 11.78,
+   "answer": "Yes. Chiropractic care is covered but limited to 30 visits per year. Limitations and other requirements (e.g., prior authorization, network restrictions) may apply \u2014 check your plan document or tell me your plan name and I can look up specifics.",
+   "terms": [
+    "chiropractic care",
+    "Chiropractic services",
+    "Other practitioner office visit"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "limit-physical-therapy",
+   "run": 1,
+   "status": 200,
+   "seconds": 8.35,
+   "answer": "Physical therapy is covered up to 30 visits per calendar year combined with occupational therapy. (This limit does not apply to hospice care, early intervention, or treatment of autism spectrum disorders.)",
+   "terms": [
+    "physical therapy",
+    "Physical therapy",
+    "Rehabilitation services",
+    "Outpatient rehabilitative services",
+    "Therapy visits"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "limit-physical-therapy",
+   "run": 2,
+   "status": 200,
+   "seconds": 8.61,
+   "answer": "Physical therapy is covered up to 30 visits per calendar year total, combined with occupational therapy.",
+   "terms": [
+    "physical therapy visits",
+    "Physical therapy",
+    "Rehabilitative and habilitative services"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "limit-physical-therapy",
+   "run": 3,
+   "status": 200,
+   "seconds": 9.76,
+   "answer": "You have 30 visits per calendar year for physical therapy, combined with occupational therapy (i.e., 30 total PT/OT visits per year).",
+   "terms": [
+    "physical therapy",
+    "Physical therapy",
+    "Outpatient rehabilitation",
+    "Rehabilitative and habilitative services"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "limit-hearing-aids",
+   "run": 1,
+   "status": 200,
+   "seconds": 10.07,
+   "answer": "Yes. Hearing aids are covered for members age 18 and under: up to 1 hearing aid per ear every 24 months, with a maximum benefit of $1,500 per hearing aid. Limitations and other rules may apply \u2014 see your plan document for full details.",
+   "terms": [
+    "hearing loss",
+    "hearing impairment",
+    "hearing aid use",
+    "Hearing aids",
+    "Audiology services",
+    "Hearing exams",
+    "Durable medical equipment (DME)"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "limit-hearing-aids",
+   "run": 2,
+   "status": 200,
+   "seconds": 11.16,
+   "answer": "Yes. Hearing aids are covered only for members age 18 and under: up to 1 hearing aid per ear every 24 months, with a maximum benefit of $1,500 per hearing aid. Limitations may apply \u2014 check your plan document or call member services for specifics or exceptions.",
+   "terms": [
+    "hearing loss",
+    "hearing impairment",
+    "hearing aid",
+    "Hearing services",
+    "Hearing aids",
+    "Durable Medical Equipment (DME)",
+    "Audiology services"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "limit-hearing-aids",
+   "run": 3,
+   "status": 200,
+   "seconds": 8.91,
+   "answer": "Yes. Hearing aids are covered with limits: one hearing aid per ear every 24 months for members through age 18, with a maximum benefit of $1,500 per hearing aid. Check your plan document for any additional requirements.",
+   "terms": [
+    "hearing loss",
+    "use of hearing aids",
+    "Hearing aids",
+    "Durable medical equipment (DME)",
+    "Hearing services"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "excluded-acupuncture",
+   "run": 1,
+   "status": 200,
+   "seconds": 9.53,
+   "answer": "Acupuncture is listed as an excluded service \u2014 it is not covered under this plan. \n\nIf you\u2019d like, I can check your specific policy document for any exceptions or suggest covered alternatives (e.g., physical therapy). Or you can call member services on your ID card for confirmation.",
+   "terms": [
+    "acupuncture",
+    "Complementary and alternative medicine",
+    "Outpatient services"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "excluded-acupuncture",
+   "run": 2,
+   "status": 200,
+   "seconds": 10.81,
+   "answer": "No. Acupuncture is listed under your plan\u2019s excluded services and is generally not covered. \n\nIf you think there\u2019s an exception for your situation, check your specific policy/plan document or contact member services and we can review alternatives or appeal options.",
+   "terms": [
+    "acupuncture",
+    "Alternative/complementary medicine",
+    "Acupuncture"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "excluded-acupuncture",
+   "run": 3,
+   "status": 200,
+   "seconds": 13.12,
+   "answer": "No \u2014 acupuncture is listed as an excluded service under your plan. Check your policy document for any exceptions, or contact Member Services if you want help confirming coverage or filing an appeal.",
+   "terms": [
+    "acupuncture",
+    "complementary/alternative therapy",
+    "Acupuncture",
+    "Complementary and alternative medicine",
+    "Chiropractic and acupuncture",
+    "Outpatient services"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "oon-specialist",
+   "run": 1,
+   "status": 200,
+   "seconds": 12.39,
+   "answer": "Generally no \u2014 routine or non\u2011emergency specialist (physician/surgeon) visits are not covered if the provider is out\u2011of\u2011network. Emergency care and emergency transport are covered at the same cost\u2011sharing as in\u2011network. If you need confirmation for a specific visit, call member services with the provider details.",
+   "terms": [
+    "Specialist visit",
+    "Out-of-network care"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "oon-specialist",
+   "run": 2,
+   "status": 200,
+   "seconds": 12.21,
+   "answer": "No. Routine specialist (physician/surgeon) visits are not covered out-of-network. Emergency care and emergency medical transport are covered out-of-network at the same coinsurance as in-network.",
+   "terms": [
+    "Specialist visit",
+    "Out-of-network specialist visit",
+    "Out-of-network coverage"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "oon-specialist",
+   "run": 3,
+   "status": 200,
+   "seconds": 7.7,
+   "answer": "Generally no \u2014 specialist (physician/surgeon) visits are not covered when provided out-of-network. Exceptions: emergency care and emergency transport are covered at the same 50% coinsurance level. For routine specialist care, use in-network providers or check with us before seeking out-of-network care.",
+   "terms": [
+    "Specialist visit",
+    "Out-of-network services",
+    "Out-of-network provider"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "children-eye-exam",
+   "run": 1,
+   "status": 200,
+   "seconds": 8.22,
+   "answer": "Yes. Children\u2019s eye exams are covered for dependents up to age 19 (through the end of their birth month). Coverage is limited to one exam per year and is provided at no charge in-network. Out-of-network routine eye care is not covered.",
+   "terms": [
+    "children's eye exam",
+    "pediatric eye exam",
+    "vision exam",
+    "Vision services (routine eye exam)",
+    "Pediatric preventive services",
+    "Specialist visit (ophthalmology/optometry)"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "children-eye-exam",
+   "run": 2,
+   "status": 200,
+   "seconds": 8.74,
+   "answer": "Yes. Children's eye exams are covered at no charge for children up to age 19 (through the end of their birth month). Coverage is limited to one exam per year.",
+   "terms": [
+    "children's eye exam",
+    "pediatric vision exam",
+    "routine eye exam",
+    "vision screening",
+    "Vision services",
+    "Preventive care (pediatric)",
+    "Routine eye exam/Screening",
+    "Specialist visit (optometry/ophthalmology)"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "children-eye-exam",
+   "run": 3,
+   "status": 200,
+   "seconds": 9.25,
+   "answer": "Yes. Children\u2019s eye exams are covered at no charge for dependents up to age 19 (through the end of their birth month). Coverage is limited to one exam per year.",
+   "terms": [
+    "children's eye exam",
+    "pediatric vision exam",
+    "routine eye exam",
+    "vision screening",
+    "Vision care (routine eye exams)",
+    "Pediatric vision services",
+    "Preventive care (vision screening)",
+    "Specialist visit (optometrist/ophthalmologist)",
+    "Eyewear (glasses/frames/lenses)"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  }
+ ]
+}

@@ -1,0 +1,167 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1660" height="1220" font-family="Helvetica"><rect width="100%" height="100%" fill="white"/>
+<defs><marker id="m" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8" fill="none" stroke="context-stroke"/></marker></defs>
+<rect x="40" y="100" width="260" height="1000" rx="10" fill="none" stroke="#868e96" stroke-width="1" stroke-dasharray="6 4"/>
+<rect x="60" y="150" width="220" height="90" rx="10" fill="#ffd8a8" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="60" y="340" width="220" height="100" rx="10" fill="#ffd8a8" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="60" y="560" width="220" height="90" rx="10" fill="#b2f2bb" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="60" y="780" width="220" height="60" rx="10" fill="#ffffff" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="60" y="900" width="220" height="100" rx="10" fill="#b2f2bb" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="340" y="100" width="920" height="880" rx="10" fill="none" stroke="#868e96" stroke-width="1" stroke-dasharray="6 4"/>
+<rect x="360" y="140" width="880" height="150" rx="10" fill="none" stroke="#1971c2" stroke-width="1" stroke-dasharray="6 4"/>
+<rect x="380" y="185" width="200" height="85" rx="10" fill="#a5d8ff" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="600" y="185" width="200" height="85" rx="10" fill="#a5d8ff" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="820" y="185" width="190" height="85" rx="10" fill="#a5d8ff" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="1030" y="185" width="190" height="85" rx="10" fill="#a5d8ff" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="360" y="320" width="880" height="300" rx="10" fill="none" stroke="#6741d9" stroke-width="1" stroke-dasharray="6 4"/>
+<rect x="380" y="380" width="190" height="70" rx="10" fill="#d0bfff" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="620" y="380" width="210" height="70" rx="10" fill="#d0bfff" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="900" y="370" width="320" height="80" rx="10" fill="#d0bfff" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="620" y="510" width="210" height="70" rx="10" fill="#d0bfff" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="900" y="500" width="320" height="80" rx="10" fill="#d0bfff" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="360" y="650" width="880" height="130" rx="10" fill="none" stroke="#e8590c" stroke-width="1" stroke-dasharray="6 4"/>
+<rect x="380" y="695" width="260" height="65" rx="10" fill="#ffec99" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="670" y="695" width="260" height="65" rx="10" fill="#ffec99" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="960" y="695" width="260" height="65" rx="10" fill="#ffec99" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="360" y="810" width="880" height="150" rx="10" fill="none" stroke="#2f9e44" stroke-width="1" stroke-dasharray="6 4"/>
+<rect x="380" y="850" width="260" height="90" rx="10" fill="#b2f2bb" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="670" y="850" width="260" height="90" rx="10" fill="#b2f2bb" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="960" y="850" width="260" height="90" rx="10" fill="#b2f2bb" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="1320" y="140" width="300" height="840" rx="10" fill="none" stroke="#868e96" stroke-width="1" stroke-dasharray="6 4"/>
+<rect x="1340" y="190" width="260" height="70" rx="10" fill="#e9ecef" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="1340" y="850" width="260" height="90" rx="10" fill="#e9ecef" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="360" y="1010" width="580" height="140" rx="10" fill="none" stroke="#868e96" stroke-width="1" stroke-dasharray="6 4"/>
+<rect x="380" y="1045" width="260" height="90" rx="10" fill="#99e9f2" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="670" y="1045" width="260" height="90" rx="10" fill="#99e9f2" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="1320" y="1010" width="300" height="140" rx="10" fill="none" stroke="#868e96" stroke-width="1" stroke-dasharray="6 4"/>
+<polyline points="284,210 376,210" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#m)"/>
+<polyline points="475,274 475,376" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#m)"/>
+<polyline points="170,336 170,302 700,302 700,274" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#m)"/>
+<polyline points="1224,225 1336,225" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#m)"/>
+<polyline points="574,415 616,415" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#m)"/>
+<polyline points="834,410 896,410" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#m)"/>
+<polyline points="725,454 725,506" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#m)"/>
+<polyline points="834,545 896,545" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#m)"/>
+<polyline points="910,454 910,488 850,488 850,525 834,525" fill="none" stroke="#c2255c" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#m)"/>
+<polyline points="760,584 760,691" fill="none" stroke="#6741d9" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#m)"/>
+<polyline points="510,846 510,764" fill="none" stroke="#2f9e44" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#m)"/>
+<polyline points="800,846 800,764" fill="none" stroke="#2f9e44" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#m)"/>
+<polyline points="1090,846 1090,764" fill="none" stroke="#2f9e44" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#m)"/>
+<polyline points="1224,895 1336,895" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#m)"/>
+<polyline points="510,944 510,1041" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#m)"/>
+<polyline points="800,944 800,1041" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#m)"/>
+<polyline points="170,444 170,556" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#m)"/>
+<polyline points="284,605 320,605 320,1090 376,1090" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#m)"/>
+<polyline points="170,844 170,896" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#m)"/>
+<polyline points="170,1004 170,1180 800,1180 800,1139" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#m)"/>
+<text x="40" y="56.0" font-size="26" text-anchor="start" fill="#1e1e1e">myHealthInsure GraphRAG Engine — architecture (Java 17 · Spring Boot 4.2 · LangGraph4j 1.9)</text>
+<text x="52" y="126.0" font-size="18" text-anchor="start" fill="#868e96">Clients &amp; ingestion</text>
+<text x="170.0" y="181.875" font-size="15" text-anchor="middle" fill="#1e1e1e">React chat UI</text>
+<text x="170.0" y="200.625" font-size="15" text-anchor="middle" fill="#1e1e1e">localhost:3000</text>
+<text x="170.0" y="219.375" font-size="15" text-anchor="middle" fill="#1e1e1e">questions | answers</text>
+<text x="170.0" y="367.5" font-size="15" text-anchor="middle" fill="#1e1e1e">CLI (java -jar app.jar)</text>
+<text x="170.0" y="386.25" font-size="15" text-anchor="middle" fill="#1e1e1e">seed-graph</text>
+<text x="170.0" y="405.0" font-size="15" text-anchor="middle" fill="#1e1e1e">ingest-handbook</text>
+<text x="170.0" y="423.75" font-size="15" text-anchor="middle" fill="#1e1e1e">draw-graph</text>
+<text x="170.0" y="591.875" font-size="15" text-anchor="middle" fill="#1e1e1e">OntologySeeder</text>
+<text x="170.0" y="610.625" font-size="15" text-anchor="middle" fill="#1e1e1e">wipe + seed the graph</text>
+<text x="170.0" y="629.375" font-size="15" text-anchor="middle" fill="#1e1e1e">from Ontology.java</text>
+<text x="170.0" y="806.25" font-size="15" text-anchor="middle" fill="#1e1e1e">BenefitSummary.pdf</text>
+<text x="170.0" y="825.0" font-size="15" text-anchor="middle" fill="#1e1e1e">(9 pages)</text>
+<text x="170.0" y="936.875" font-size="15" text-anchor="middle" fill="#1e1e1e">HandbookIndexer</text>
+<text x="170.0" y="955.625" font-size="15" text-anchor="middle" fill="#1e1e1e">PDF → 150-token chunks</text>
+<text x="170.0" y="974.375" font-size="15" text-anchor="middle" fill="#1e1e1e">→ embeddings → Chroma</text>
+<text x="352" y="126.0" font-size="18" text-anchor="start" fill="#868e96">Spring Boot application  :8000</text>
+<text x="372" y="166.0" font-size="18" text-anchor="start" fill="#1971c2">entrypoint/</text>
+<text x="480.0" y="214.375" font-size="15" text-anchor="middle" fill="#1e1e1e">REST API</text>
+<text x="480.0" y="233.125" font-size="15" text-anchor="middle" fill="#1e1e1e">POST /api/v1/chat</text>
+<text x="480.0" y="251.875" font-size="15" text-anchor="middle" fill="#1e1e1e">GET /health</text>
+<text x="700.0" y="214.375" font-size="15" text-anchor="middle" fill="#1e1e1e">CliRunner</text>
+<text x="700.0" y="233.125" font-size="15" text-anchor="middle" fill="#1e1e1e">draw-graph →</text>
+<text x="700.0" y="251.875" font-size="15" text-anchor="middle" fill="#1e1e1e">mermaid.ink (opt.)</text>
+<text x="915.0" y="214.375" font-size="15" text-anchor="middle" fill="#1e1e1e">wiring/</text>
+<text x="915.0" y="233.125" font-size="15" text-anchor="middle" fill="#1e1e1e">composition root</text>
+<text x="915.0" y="251.875" font-size="15" text-anchor="middle" fill="#1e1e1e">(Spring beans)</text>
+<text x="1125.0" y="214.375" font-size="15" text-anchor="middle" fill="#1e1e1e">Security</text>
+<text x="1125.0" y="233.125" font-size="15" text-anchor="middle" fill="#1e1e1e">RS256 JWT + CORS</text>
+<text x="1125.0" y="251.875" font-size="15" text-anchor="middle" fill="#1e1e1e">member_id, plan_id</text>
+<text x="960" y="346.0" font-size="18" text-anchor="start" fill="#6741d9">service/ · LangGraph4j flow</text>
+<text x="475.0" y="411.25" font-size="15" text-anchor="middle" fill="#1e1e1e">extract</text>
+<text x="475.0" y="430.0" font-size="15" text-anchor="middle" fill="#1e1e1e">LLM → clinical terms</text>
+<text x="725.0" y="411.25" font-size="15" text-anchor="middle" fill="#1e1e1e">execute_neo4j</text>
+<text x="725.0" y="430.0" font-size="15" text-anchor="middle" fill="#1e1e1e">fixed COVERAGE_QUERY</text>
+<text x="1060.0" y="396.875" font-size="15" text-anchor="middle" fill="#1e1e1e">synthesize_graph</text>
+<text x="1060.0" y="415.625" font-size="15" text-anchor="middle" fill="#1e1e1e">LLM reply from graph records</text>
+<text x="1060.0" y="434.375" font-size="15" text-anchor="middle" fill="#1e1e1e">→ &quot;Graph Ontology Path&quot;</text>
+<text x="725.0" y="541.25" font-size="15" text-anchor="middle" fill="#1e1e1e">vector_fallback</text>
+<text x="725.0" y="560.0" font-size="15" text-anchor="middle" fill="#1e1e1e">Chroma top-k chunks</text>
+<text x="1060.0" y="526.875" font-size="15" text-anchor="middle" fill="#1e1e1e">synthesize_vector</text>
+<text x="1060.0" y="545.625" font-size="15" text-anchor="middle" fill="#1e1e1e">LLM reply from handbook</text>
+<text x="1060.0" y="564.375" font-size="15" text-anchor="middle" fill="#1e1e1e">→ &quot;Vector Fallback Path&quot;</text>
+<text x="372" y="676.0" font-size="18" text-anchor="start" fill="#e8590c">domain/ · ports</text>
+<text x="510.0" y="723.75" font-size="15" text-anchor="middle" fill="#1e1e1e">GraphStore</text>
+<text x="510.0" y="742.5" font-size="15" text-anchor="middle" fill="#1e1e1e">findCoverage(terms)</text>
+<text x="800.0" y="723.75" font-size="15" text-anchor="middle" fill="#1e1e1e">HandbookRetriever</text>
+<text x="800.0" y="742.5" font-size="15" text-anchor="middle" fill="#1e1e1e">retrieve(query)</text>
+<text x="1090.0" y="723.75" font-size="15" text-anchor="middle" fill="#1e1e1e">CoverageLanguageModel</text>
+<text x="1090.0" y="742.5" font-size="15" text-anchor="middle" fill="#1e1e1e">extractTerms · answerFrom…</text>
+<text x="372" y="836.0" font-size="18" text-anchor="start" fill="#2f9e44">adapter/</text>
+<text x="510.0" y="881.875" font-size="15" text-anchor="middle" fill="#1e1e1e">Neo4jGraphStore</text>
+<text x="510.0" y="900.625" font-size="15" text-anchor="middle" fill="#1e1e1e">$terms as parameter</text>
+<text x="510.0" y="919.375" font-size="15" text-anchor="middle" fill="#1e1e1e">read-only · 5 s · 0 retries</text>
+<text x="800.0" y="881.875" font-size="15" text-anchor="middle" fill="#1e1e1e">VectorStoreHandbookRetriever</text>
+<text x="800.0" y="900.625" font-size="15" text-anchor="middle" fill="#1e1e1e">ChromaVectorStore</text>
+<text x="800.0" y="919.375" font-size="15" text-anchor="middle" fill="#1e1e1e">top-k 2</text>
+<text x="1090.0" y="882.75" font-size="14" text-anchor="middle" fill="#1e1e1e">SpringAiCoverageLanguageModel</text>
+<text x="1090.0" y="900.25" font-size="14" text-anchor="middle" fill="#1e1e1e">ChatClient (Spring AI 2.1)</text>
+<text x="1090.0" y="917.75" font-size="14" text-anchor="middle" fill="#1e1e1e">reply: effort low · verbosity low</text>
+<text x="1332" y="166.0" font-size="18" text-anchor="start" fill="#868e96">External services</text>
+<text x="1470.0" y="221.25" font-size="15" text-anchor="middle" fill="#1e1e1e">JWKS issuer</text>
+<text x="1470.0" y="240.0" font-size="15" text-anchor="middle" fill="#1e1e1e">(dev: local :9100)</text>
+<text x="1470.0" y="881.875" font-size="15" text-anchor="middle" fill="#1e1e1e">OpenAI API</text>
+<text x="1470.0" y="900.625" font-size="15" text-anchor="middle" fill="#1e1e1e">gpt-5-mini (chat)</text>
+<text x="1470.0" y="919.375" font-size="15" text-anchor="middle" fill="#1e1e1e">text-embedding-3-small</text>
+<text x="550" y="1036.0" font-size="18" text-anchor="start" fill="#868e96">Data stores (Docker)</text>
+<text x="510.0" y="1076.875" font-size="15" text-anchor="middle" fill="#1e1e1e">Neo4j 5.10</text>
+<text x="510.0" y="1095.625" font-size="15" text-anchor="middle" fill="#1e1e1e">bolt :7687</text>
+<text x="510.0" y="1114.375" font-size="15" text-anchor="middle" fill="#1e1e1e">coverage graph</text>
+<text x="800.0" y="1076.875" font-size="15" text-anchor="middle" fill="#1e1e1e">Chroma 1.5.9</text>
+<text x="800.0" y="1095.625" font-size="15" text-anchor="middle" fill="#1e1e1e">:8001</text>
+<text x="800.0" y="1114.375" font-size="15" text-anchor="middle" fill="#1e1e1e">handbook index</text>
+<text x="1332" y="1036.0" font-size="18" text-anchor="start" fill="#868e96">Legend</text>
+<text x="1340" y="1058.0" font-size="13" text-anchor="start" fill="#1e1e1e">solid arrow  = call / data flow</text>
+<text x="1340" y="1074.25" font-size="13" text-anchor="start" fill="#1e1e1e">dashed arrow = depends on / implements</text>
+<text x="1340" y="1090.5" font-size="13" text-anchor="start" fill="#1e1e1e">pink dashed  = graph rule doesn&#x27;t apply</text>
+<text x="1340" y="1106.75" font-size="13" text-anchor="start" fill="#1e1e1e">                      → answer from handbook</text>
+<text x="1340" y="1123.0" font-size="13" text-anchor="start" fill="#1e1e1e">entrypoint → service → domain ← adapter</text>
+<rect x="291.25" y="231.75" width="77.5" height="36.5" fill="white"/>
+<text x="330.0" y="246.75" font-size="13" text-anchor="middle" fill="#1e1e1e">chat +</text>
+<text x="330.0" y="263.0" font-size="13" text-anchor="middle" fill="#1e1e1e">Bearer JWT</text>
+<rect x="443.4" y="314.875" width="63.2" height="20.25" fill="white"/>
+<text x="475.0" y="329.875" font-size="13" text-anchor="middle" fill="#1e1e1e">question</text>
+<rect x="182.64999999999998" y="307.875" width="134.70000000000002" height="20.25" fill="white"/>
+<text x="250.0" y="322.875" font-size="13" text-anchor="middle" fill="#1e1e1e">same jar, CLI mode</text>
+<rect x="1262.7" y="214.875" width="34.6" height="20.25" fill="white"/>
+<text x="1280.0" y="229.875" font-size="13" text-anchor="middle" fill="#1e1e1e">keys</text>
+<rect x="847.7" y="399.875" width="34.6" height="20.25" fill="white"/>
+<text x="865.0" y="414.875" font-size="13" text-anchor="middle" fill="#1e1e1e">rows</text>
+<rect x="636.2" y="469.875" width="177.60000000000002" height="20.25" fill="white"/>
+<text x="725.0" y="484.875" font-size="13" text-anchor="middle" fill="#1e1e1e">no terms · 0 rows · down</text>
+<rect x="914.95" y="463.875" width="106.10000000000001" height="20.25" fill="white"/>
+<text x="968.0" y="478.875" font-size="13" text-anchor="middle" fill="#c2255c">not applicable</text>
+<rect x="699.8" y="627.375" width="120.4" height="20.25" fill="white"/>
+<text x="760.0" y="642.375" font-size="13" text-anchor="middle" fill="#6741d9">nodes call ports</text>
+<rect x="761.25" y="794.875" width="77.5" height="20.25" fill="white"/>
+<text x="800.0" y="809.875" font-size="13" text-anchor="middle" fill="#2f9e44">implements</text>
+<rect x="1259.125" y="884.875" width="41.75" height="20.25" fill="white"/>
+<text x="1280.0" y="899.875" font-size="13" text-anchor="middle" fill="#1e1e1e">HTTPS</text>
+<rect x="492.7" y="982.375" width="34.6" height="20.25" fill="white"/>
+<text x="510.0" y="997.375" font-size="13" text-anchor="middle" fill="#1e1e1e">Bolt</text>
+<rect x="782.7" y="982.375" width="34.6" height="20.25" fill="white"/>
+<text x="800.0" y="997.375" font-size="13" text-anchor="middle" fill="#1e1e1e">HTTP</text>
+<rect x="131.25" y="489.875" width="77.5" height="20.25" fill="white"/>
+<text x="170.0" y="504.875" font-size="13" text-anchor="middle" fill="#1e1e1e">seed-graph</text>
+<rect x="113.375" y="859.875" width="113.25000000000001" height="20.25" fill="white"/>
+<text x="170.0" y="874.875" font-size="13" text-anchor="middle" fill="#1e1e1e">ingest-handbook</text>
+<rect x="449.825" y="1169.875" width="70.35000000000001" height="20.25" fill="white"/>
+<text x="485.0" y="1184.875" font-size="13" text-anchor="middle" fill="#1e1e1e">75 chunks</text>
+</svg>

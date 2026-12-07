@@ -1,0 +1,71 @@
+{
+ "meta": {
+  "started": "2026-12-05 06:33:34",
+  "base_url": "http://localhost:8000",
+  "runs_per_case": 3
+ },
+ "totals": {
+  "runs": 3,
+  "pass_rate": 0.6666666666666666,
+  "route_accuracy": 1.0,
+  "fact_accuracy": 0.6666666666666666,
+  "cases_always_passing": 0,
+  "cases": 1,
+  "errors": 0,
+  "latency_p50_s": 46.1,
+  "latency_p95_s": 46.4
+ },
+ "results": [
+  {
+   "id": "copay-preventive",
+   "run": 1,
+   "status": 200,
+   "seconds": 45.99,
+   "answer": "I don\u2019t see the preventive-care copay in the excerpt you provided. Please tell me your plan name/ID or upload the benefits summary (the preventive care section) and I\u2019ll find the exact in\u2011network copay.",
+   "terms": [
+    "Preventive care"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": false,
+   "missing_facts": [
+    "no charge"
+   ],
+   "forbidden_found": [],
+   "passed": false
+  },
+  {
+   "id": "copay-preventive",
+   "run": 2,
+   "status": 200,
+   "seconds": 46.12,
+   "answer": "I don\u2019t see a listed in\u2011network preventive care copay in the snippet you provided. Could you tell me your plan name (or upload your Summary of Benefits/Evidence of Coverage) or your member ID so I can look it up? \n\nIf you prefer a general answer: under many plans preventive services are covered with $0 copay in-network, but this can vary by plan.",
+   "terms": [
+    "preventive care",
+    "Preventive services (in-network)"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  },
+  {
+   "id": "copay-preventive",
+   "run": 3,
+   "status": 200,
+   "seconds": 46.41,
+   "answer": "I don\u2019t have your specific plan\u2019s preventive-care line in the excerpt. Which plan or member ID is this for? Or upload the Summary of Benefits. \n\n(If you mean routine preventive services \u2014 e.g., annual physicals, immunizations, screening tests \u2014 many plans cover those at $0 copay in-network, but I need your plan to confirm.)",
+   "terms": [
+    "Preventive care/screening/immunization"
+   ],
+   "route": "HANDBOOK",
+   "route_ok": true,
+   "facts_ok": true,
+   "missing_facts": [],
+   "forbidden_found": [],
+   "passed": true
+  }
+ ]
+}

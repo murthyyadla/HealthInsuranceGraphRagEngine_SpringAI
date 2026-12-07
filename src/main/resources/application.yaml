@@ -1,0 +1,61 @@
+# Environment variable names match the Python engine and docker-compose.
+server:
+  port: ${PORT:8000}
+
+spring:
+  application:
+    name: myhealthinsure-graphrag-engine
+  ai:
+    openai:
+      api-key: ${OPENAI_API_KEY:}
+      chat:
+        options:
+          model: ${CHAT_MODEL:gpt-5-mini}
+          timeout: ${LLM_TIMEOUT:60s}
+          max-retries: ${LLM_MAX_RETRIES:2}
+      embedding:
+        options:
+          # The handbook index must be built and queried with the same model.
+          model: ${EMBEDDING_MODEL:text-embedding-3-small}
+          dimensions: ${EMBEDDING_DIMENSIONS:1536}
+          timeout: ${LLM_TIMEOUT:60s}
+          max-retries: ${LLM_MAX_RETRIES:2}
+
+app:
+  neo4j:
+    # Defaults match docker-compose; for host runs set NEO4J_URI=bolt://localhost:7687.
+    uri: ${NEO4J_URI:bolt://neo4j-db:7687}
+    user: ${NEO4J_USER:neo4j}
+    password: ${NEO4J_PASSWORD:password}
+    connection-timeout: ${NEO4J_CONNECTION_TIMEOUT:3s}
+    query-timeout: ${NEO4J_QUERY_TIMEOUT:5s}
+  handbook:
+    chroma-url: ${CHROMA_URL:http://chroma:8000}
+    # Chroma's own defaults, so an index built by the Python engine (collection "langchain") is reused.
+    tenant: ${CHROMA_TENANT:default_tenant}
+    database: ${CHROMA_DATABASE:default_database}
+    collection: ${CHROMA_COLLECTION:langchain}
+    timeout: ${CHROMA_TIMEOUT:10s}
+    top-k: ${RETRIEVER_K:2}
+    pdf-path: ${HANDBOOK_PDF_PATH:data/BenefitSummary.pdf}
+    chunk-size-tokens: ${HANDBOOK_CHUNK_SIZE_TOKENS:150}
+  jwt:
+    jwks-url: ${JWT_JWKS_URL:}
+    issuer: ${JWT_ISSUER:}
+    audience: ${JWT_AUDIENCE:}
+    algorithms: ${JWT_ALGORITHMS:RS256}
+    clock-skew: ${JWT_LEEWAY:30s}
+    jwks-timeout: ${JWKS_TIMEOUT:5s}
+  llm:
+    # Answer writing only; it runs after routing. Term extraction keeps the model default because
+    # its terms decide what the graph is searched for. Blank = model default.
+    answer-reasoning-effort: ${LLM_ANSWER_REASONING_EFFORT:low}
+    # Shorter replies: output length is most of the answer step's time.
+    answer-verbosity: ${LLM_ANSWER_VERBOSITY:low}
+  http:
+    allowed-origins: ${ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:3000,http://localhost:8000,http://127.0.0.1:8000}
+
+logging:
+  pattern:
+    # %kvp prints the structured key=value context attached with log.atInfo().addKeyValue(...).
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %5p %logger{36} %m %kvp%n"
