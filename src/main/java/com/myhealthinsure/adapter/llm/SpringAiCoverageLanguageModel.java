@@ -1,7 +1,9 @@
 package com.myhealthinsure.adapter.llm;
 
 import com.myhealthinsure.domain.model.ClinicalTerms;
+import com.myhealthinsure.domain.port.AnswerTokens;
 import com.myhealthinsure.domain.port.CoverageLanguageModel;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -21,9 +23,10 @@ import org.slf4j.LoggerFactory;
  * record before it leaves this class. Timeouts and retries are configured on the underlying chat
  * model.
  *
- * <p>Answer writing can run with lighter options (such as a lower reasoning effort) for speed: it
- * comes after routing, so it can't change which source answers. Term extraction keeps the model's
- * defaults, because its terms decide what the graph is searched for.
+ * <p>Each step can run with lighter options (such as a lower reasoning effort) for speed. Answer
+ * writing comes after routing, so its options can't change which source answers. Extraction's
+ * terms decide what the graph is searched for; it runs only for questions that name nothing the
+ * graph knows, which matching finds without the model.
  */
 public final class SpringAiCoverageLanguageModel implements CoverageLanguageModel {
 
@@ -33,20 +36,44 @@ public final class SpringAiCoverageLanguageModel implements CoverageLanguageMode
     public static final String NO_APPLICABLE_RULE = "NO_APPLICABLE_RULE";
 
     private final ChatClient chat;
+    private final Supplier<? extends ChatOptions.Builder<?>> extractOptions;
     private final Supplier<? extends ChatOptions.Builder<?>> answerOptions;
+    private final Duration streamTimeout;
+
+    /** How long a streamed answer may go without new text before it fails. */
+    public static final Duration DEFAULT_STREAM_TIMEOUT = Duration.ofSeconds(60);
 
     public SpringAiCoverageLanguageModel(ChatClient chat) {
-        this(chat, null);
+        this(chat, null, null);
+    }
+
+    public SpringAiCoverageLanguageModel(
+            ChatClient chat, Supplier<? extends ChatOptions.Builder<?>> answerOptions) {
+        this(chat, null, answerOptions);
     }
 
     /**
-     * @param answerOptions options for answer writing, as a fresh builder per call; {@code null}
-     *     keeps the model's defaults for every step
+     * @param extractOptions options for term extraction, as a fresh builder per call; {@code null}
+     *     keeps the model's defaults
+     * @param answerOptions the same for answer writing
      */
     public SpringAiCoverageLanguageModel(
-            ChatClient chat, Supplier<? extends ChatOptions.Builder<?>> answerOptions) {
+            ChatClient chat,
+            Supplier<? extends ChatOptions.Builder<?>> extractOptions,
+            Supplier<? extends ChatOptions.Builder<?>> answerOptions) {
+        this(chat, extractOptions, answerOptions, DEFAULT_STREAM_TIMEOUT);
+    }
+
+    /** @param streamTimeout how long a streamed answer may go without new text before it fails */
+    public SpringAiCoverageLanguageModel(
+            ChatClient chat,
+            Supplier<? extends ChatOptions.Builder<?>> extractOptions,
+            Supplier<? extends ChatOptions.Builder<?>> answerOptions,
+            Duration streamTimeout) {
         this.chat = chat;
+        this.extractOptions = extractOptions;
         this.answerOptions = answerOptions;
+        this.streamTimeout = streamTimeout;
     }
 
     @Override
@@ -60,7 +87,8 @@ public final class SpringAiCoverageLanguageModel implements CoverageLanguageMode
         if (parsed == null) {
             return ClinicalTerms.none();
         }
-        return new ClinicalTerms(parsed.extractedSymptoms(), parsed.standardSbcBenefits());
+        return new ClinicalTerms(
+                parsed.extractedSymptoms(), parsed.standardSbcBenefits(), parsed.validPlanYears());
     }
 
     @Override
@@ -79,6 +107,38 @@ public final class SpringAiCoverageLanguageModel implements CoverageLanguageMode
     }
 
     @Override
+    public Optional<String> answerFromGraph(
+            String question, List<Map<String, Object>> records, AnswerTokens tokens) {
+        if (tokens == AnswerTokens.NONE) {
+            return answerFromGraph(question, records);
+        }
+        MarkerGate gate = new MarkerGate(NO_APPLICABLE_RULE, tokens);
+        String answer = stream(
+                "answer_from_graph",
+                CoveragePrompts.GRAPH_ANSWER_SYSTEM,
+                CoveragePrompts.GRAPH_ANSWER_USER.formatted(question, records),
+                gate::accept);
+        gate.finish();
+        if (gate.declined()) {
+            log.atInfo().log("Graph records don't apply to the question");
+            return Optional.empty();
+        }
+        return Optional.of(answer);
+    }
+
+    @Override
+    public String answerFromHandbook(String question, String handbookContext, AnswerTokens tokens) {
+        if (tokens == AnswerTokens.NONE) {
+            return answerFromHandbook(question, handbookContext);
+        }
+        return stream(
+                "answer_from_handbook",
+                CoveragePrompts.HANDBOOK_ANSWER_SYSTEM,
+                CoveragePrompts.HANDBOOK_ANSWER_USER.formatted(question, handbookContext),
+                tokens::accept);
+    }
+
+    @Override
     public String answerFromHandbook(String question, String handbookContext) {
         return complete(
                 "answer_from_handbook",
@@ -89,7 +149,8 @@ public final class SpringAiCoverageLanguageModel implements CoverageLanguageMode
 
     private ChatClient.ChatClientRequestSpec prompt(boolean answerStep) {
         ChatClient.ChatClientRequestSpec spec = chat.prompt();
-        return answerStep && answerOptions != null ? spec.options(answerOptions.get()) : spec;
+        Supplier<? extends ChatOptions.Builder<?>> options = answerStep ? answerOptions : extractOptions;
+        return options != null ? spec.options(options.get()) : spec;
     }
 
     private String complete(String step, boolean answerStep, String system, String user) {
@@ -100,6 +161,27 @@ public final class SpringAiCoverageLanguageModel implements CoverageLanguageMode
                 .content();
         logCall(step, started);
         return content == null ? "" : content;
+    }
+
+    /**
+     * Streams an answer step, handing each piece of text to {@code onText}, and returns the whole
+     * answer. Fails if no new text arrives within the stream timeout.
+     */
+    private String stream(String step, String system, String user, AnswerTokens onText) {
+        long started = System.nanoTime();
+        StringBuilder answer = new StringBuilder();
+        prompt(true)
+                .messages(new SystemMessage(system), new UserMessage(user))
+                .stream()
+                .content()
+                .timeout(streamTimeout)
+                .doOnNext(piece -> {
+                    answer.append(piece);
+                    onText.accept(piece);
+                })
+                .blockLast();
+        logCall(step, started);
+        return answer.toString();
     }
 
     private static void logCall(String step, long startedNanos) {

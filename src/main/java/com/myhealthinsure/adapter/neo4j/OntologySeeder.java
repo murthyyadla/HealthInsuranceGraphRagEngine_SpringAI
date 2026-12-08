@@ -1,7 +1,12 @@
 package com.myhealthinsure.adapter.neo4j;
 
 import java.time.Duration;
+import java.time.Year;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import org.neo4j.driver.Driver;
+import org.neo4j.driver.Query;
 import org.neo4j.driver.Session;
 import org.neo4j.driver.TransactionConfig;
 import org.slf4j.Logger;
@@ -14,23 +19,49 @@ public final class OntologySeeder {
 
     private OntologySeeder() {}
 
-    /** Wipe every node, then write the ontology. Neo4j errors propagate to the caller. */
-    public static void seed(Driver driver, Duration queryTimeout) {
+    /**
+     * Wipe every node, then write the ontology: conditions and procedures, then each health plan
+     * with every plan version that has rules. Warns when a plan has no version for
+     * {@code currentPlanYear}, since its lookups this year will then fall back to the handbook.
+     * Neo4j errors propagate to the caller.
+     */
+    public static void seed(Driver driver, Duration queryTimeout, Year currentPlanYear) {
         TransactionConfig config = TransactionConfig.builder().withTimeout(queryTimeout).build();
+        List<Query> statements = statements();
+        log.atInfo()
+                .addKeyValue("statements", statements.size())
+                .addKeyValue("plans", Ontology.planIds())
+                .log("Seeding ontology");
+        List<String> missing = Ontology.plansWithoutVersion(currentPlanYear);
+        if (!missing.isEmpty()) {
+            log.atWarn()
+                    .addKeyValue("plan_year", currentPlanYear)
+                    .addKeyValue("plans", missing)
+                    .log("No plan version for the current plan year: add its rules to Ontology; "
+                            + "until then these plans' rules are never found and answers come from the handbook");
+        }
         try (Session session = driver.session()) {
-            session.run(Ontology.WIPE_STATEMENT, config).consume();
-            log.atInfo()
-                    .addKeyValue("statements", Ontology.NODE_STATEMENTS.size())
-                    .log("Creating ontology nodes");
-            for (String statement : Ontology.NODE_STATEMENTS) {
-                session.run(statement, config).consume();
-            }
-            log.atInfo()
-                    .addKeyValue("statements", Ontology.RELATIONSHIP_STATEMENTS.size())
-                    .log("Creating ontology relationships");
-            for (String statement : Ontology.RELATIONSHIP_STATEMENTS) {
+            for (Query statement : statements) {
                 session.run(statement, config).consume();
             }
         }
+    }
+
+    /**
+     * In order: wipe, constraints, condition and procedure nodes, their relationships, then one
+     * statement per health plan. The same whatever year the seed runs in.
+     */
+    static List<Query> statements() {
+        List<Query> statements = new ArrayList<>();
+        statements.add(new Query(Ontology.WIPE_STATEMENT));
+        statements.add(new Query(Ontology.DROP_LEGACY_CONSTRAINT));
+        statements.add(new Query(Ontology.PLAN_ID_CONSTRAINT));
+        Ontology.NODE_STATEMENTS.forEach(s -> statements.add(new Query(s)));
+        Ontology.RELATIONSHIP_STATEMENTS.forEach(s -> statements.add(new Query(s)));
+        for (String planId : Ontology.planIds()) {
+            statements.add(new Query(Ontology.PLAN_STATEMENT,
+                    Map.of("plan_id", planId, "versions", Ontology.planVersions(planId))));
+        }
+        return List.copyOf(statements);
     }
 }

@@ -7,11 +7,17 @@ import static org.bsc.langgraph4j.action.AsyncNodeAction.node_async;
 
 import com.myhealthinsure.domain.error.GraphUnavailableException;
 import com.myhealthinsure.domain.error.HandbookUnavailableException;
+import com.myhealthinsure.domain.model.ClinicalTerms;
 import com.myhealthinsure.domain.model.GraphOutcome;
 import com.myhealthinsure.domain.model.RoutingPath;
+import com.myhealthinsure.domain.port.AnswerTokens;
 import com.myhealthinsure.domain.port.CoverageLanguageModel;
 import com.myhealthinsure.domain.port.GraphStore;
 import com.myhealthinsure.domain.port.HandbookRetriever;
+import com.myhealthinsure.domain.port.PlanCalendar;
+import com.myhealthinsure.domain.port.QuestionTermMatcher;
+import java.time.Clock;
+import java.time.Year;
 import java.util.List;
 import java.util.Map;
 import org.bsc.langgraph4j.CompiledGraph;
@@ -35,17 +41,48 @@ public final class CoverageGraph {
     private final CoverageLanguageModel llm;
     private final GraphStore graphStore;
     private final HandbookRetriever retriever;
+    private final QuestionTermMatcher matcher;
+    private final PlanCalendar calendar;
+    private final Clock clock;
+    /** Not in the state: LangGraph4j copies state by serializing it. */
+    private final AnswerTokens tokens;
 
     private CoverageGraph(
-            CoverageLanguageModel llm, GraphStore graphStore, HandbookRetriever retriever) {
+            CoverageLanguageModel llm,
+            GraphStore graphStore,
+            HandbookRetriever retriever,
+            QuestionTermMatcher matcher,
+            PlanCalendar calendar,
+            Clock clock,
+            AnswerTokens tokens) {
         this.llm = llm;
         this.graphStore = graphStore;
         this.retriever = retriever;
+        this.matcher = matcher;
+        this.calendar = calendar;
+        this.clock = clock;
+        this.tokens = tokens;
     }
 
+    /**
+     * @param matcher finds terms the graph knows without a model call; the model extracts terms
+     *     only when it finds none
+     * @param calendar knows each plan's latest plan year: questions about later years are rejected
+     * @param clock gives the latest plan year of a plan {@code calendar} doesn't know: the current
+     *     calendar year
+     * @param tokens receives the answer's text as it is written; {@link AnswerTokens#NONE} for a
+     *     flow that answers whole, which can be shared by every question
+     */
     public static CompiledGraph<CoverageState> build(
-            CoverageLanguageModel llm, GraphStore graphStore, HandbookRetriever retriever) {
-        CoverageGraph nodes = new CoverageGraph(llm, graphStore, retriever);
+            CoverageLanguageModel llm,
+            GraphStore graphStore,
+            HandbookRetriever retriever,
+            QuestionTermMatcher matcher,
+            PlanCalendar calendar,
+            Clock clock,
+            AnswerTokens tokens) {
+        CoverageGraph nodes =
+                new CoverageGraph(llm, graphStore, retriever, matcher, calendar, clock, tokens);
         try {
             return new StateGraph<>(CoverageState::new)
                     .addNode("extract", node_async(nodes::extract))
@@ -54,7 +91,12 @@ public final class CoverageGraph {
                     .addNode("synthesize_graph", node_async(nodes::answerFromGraph))
                     .addNode("synthesize_vector", node_async(nodes::answerFromHandbook))
                     .addEdge(START, "extract")
-                    .addEdge("extract", "execute_neo4j")
+                    .addConditionalEdges(
+                            "extract",
+                            edge_async(CoverageGraph::routeAfterExtract),
+                            Map.of(
+                                    "search", "execute_neo4j",
+                                    "plan_year_not_found", END))
                     .addConditionalEdges(
                             "execute_neo4j",
                             edge_async(CoverageGraph::routeAfterGraph),
@@ -75,9 +117,53 @@ public final class CoverageGraph {
         }
     }
 
+    /**
+     * Terms the graph knows are matched directly, which takes no model call: the model's terms
+     * would only be matched against the same names and aliases. The model extracts terms only for
+     * a question that names none of them.
+     */
     private Map<String, Object> extract(CoverageState state) {
+        ClinicalTerms terms = matcher.match(state.userQuery());
+        String source = "ontology";
+        if (terms.isEmpty()) {
+            terms = llm.extractTerms(state.userQuery());
+            source = "llm";
+        }
+        log.atInfo()
+                .addKeyValue("source", source)
+                .addKeyValue("terms", terms.all())
+                .addKeyValue("plan_years", terms.planYears())
+                .log("Clinical terms extracted");
+        int latestPlanYear = latestPlanYear(state.planId());
+        List<Integer> missing = terms.planYears().stream().filter(year -> year > latestPlanYear).toList();
+        if (!missing.isEmpty()) {
+            log.atInfo()
+                    .addKeyValue("plan_years", missing)
+                    .addKeyValue("latest_plan_year", latestPlanYear)
+                    .log("Question about a plan year that doesn't exist rejected");
+            return Map.of(
+                    CoverageState.EXTRACTED_ENTITIES, terms.all(),
+                    CoverageState.PLAN_YEARS, terms.planYears(),
+                    CoverageState.REJECTED_PLAN_YEARS, missing,
+                    CoverageState.LATEST_PLAN_YEAR, latestPlanYear);
+        }
         return Map.of(
-                CoverageState.EXTRACTED_ENTITIES, llm.extractTerms(state.userQuery()).all());
+                CoverageState.EXTRACTED_ENTITIES, terms.all(),
+                CoverageState.PLAN_YEARS, terms.planYears());
+    }
+
+    /**
+     * Plan years after the plan's latest don't exist, and the handbook would answer them with
+     * today's terms: the flow stops instead, and the service refuses the question. Stopping rather
+     * than throwing keeps an expected refusal out of LangGraph4j's error log. For a plan the
+     * calendar doesn't know, the latest plan year is the current calendar year.
+     */
+    private int latestPlanYear(String planId) {
+        return calendar.latestPlanYear(planId).orElseGet(() -> Year.now(clock).getValue());
+    }
+
+    private static String routeAfterExtract(CoverageState state) {
+        return state.rejectedPlanYears().isEmpty() ? "search" : "plan_year_not_found";
     }
 
     private Map<String, Object> queryGraph(CoverageState state) {
@@ -87,7 +173,7 @@ public final class CoverageGraph {
         }
         String query = graphStore.coverageQuery();
         try {
-            List<Map<String, Object>> records = graphStore.findCoverage(terms);
+            List<Map<String, Object>> records = graphStore.findCoverage(state.planId(), terms, state.planYears());
             return graphOutcome(
                     query, records, records.isEmpty() ? GraphOutcome.EMPTY : GraphOutcome.FOUND);
         } catch (GraphUnavailableException e) {
@@ -106,7 +192,7 @@ public final class CoverageGraph {
 
     private Map<String, Object> retrieveHandbook(CoverageState state) {
         try {
-            List<String> chunks = retriever.retrieve(state.userQuery());
+            List<String> chunks = retriever.retrieve(state.planId(), state.userQuery());
             String context = chunks.isEmpty() ? NO_HANDBOOK_CONTEXT : String.join("\n", chunks);
             return Map.of(CoverageState.VECTOR_CONTEXT, context);
         } catch (HandbookUnavailableException e) {
@@ -116,13 +202,13 @@ public final class CoverageGraph {
     }
 
     private Map<String, Object> answerFromGraph(CoverageState state) {
-        return llm.answerFromGraph(state.userQuery(), state.graphResults())
+        return llm.answerFromGraph(state.userQuery(), state.graphResults(), tokens)
                 .map(response -> answered(response, RoutingPath.GRAPH))
                 .orElseGet(() -> Map.of(CoverageState.GRAPH_OUTCOME, GraphOutcome.NOT_APPLICABLE));
     }
 
     private Map<String, Object> answerFromHandbook(CoverageState state) {
-        String response = llm.answerFromHandbook(state.userQuery(), state.vectorContext());
+        String response = llm.answerFromHandbook(state.userQuery(), state.vectorContext(), tokens);
         return answered(response, RoutingPath.HANDBOOK);
     }
 

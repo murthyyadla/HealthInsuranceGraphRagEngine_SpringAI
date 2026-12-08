@@ -9,7 +9,7 @@ import org.springframework.ai.openai.OpenAiChatOptions;
 class CoverageWiringTest {
 
     static OpenAiChatOptions answerOptions(String effort, String verbosity) {
-        var supplier = CoverageWiring.answerOptions(new AppProperties.Llm(effort, verbosity));
+        var supplier = CoverageWiring.answerOptions(new AppProperties.Llm(effort, verbosity, null, null));
         return supplier == null ? null : (OpenAiChatOptions) supplier.get().build();
     }
 
@@ -29,8 +29,19 @@ class CoverageWiringTest {
     }
 
     @Test
+    void extractionGetsItsOwnReasoningEffort() {
+        var options = (OpenAiChatOptions) CoverageWiring
+                .extractOptions(new AppProperties.Llm("high", "low", "low", null)).get().build();
+
+        assertThat(options.getReasoningEffort()).isEqualTo("low");
+        assertThat(options.getVerbosity()).isNull();
+        assertThat(CoverageWiring.extractOptions(new AppProperties.Llm("low", "low", " ", null))).isNull();
+        assertThat(CoverageWiring.extractOptions(null)).isNull();
+    }
+
+    @Test
     void noSettingsMeansNoAnswerOptions() {
-        assertThat(CoverageWiring.answerOptions(new AppProperties.Llm("", null))).isNull();
+        assertThat(CoverageWiring.answerOptions(new AppProperties.Llm("", null, null, null))).isNull();
         assertThat(CoverageWiring.answerOptions(null)).isNull();
     }
 }

@@ -3,6 +3,8 @@ package com.myhealthinsure.entrypoint.wiring;
 import com.myhealthinsure.adapter.llm.SpringAiCoverageLanguageModel;
 import com.myhealthinsure.adapter.neo4j.Neo4jDrivers;
 import com.myhealthinsure.adapter.neo4j.Neo4jGraphStore;
+import com.myhealthinsure.adapter.neo4j.OntologyPlanCalendar;
+import com.myhealthinsure.adapter.neo4j.OntologyTermMatcher;
 import com.myhealthinsure.adapter.vectorstore.ChromaHandbookIndex;
 import com.myhealthinsure.adapter.vectorstore.ChromaStores;
 import com.myhealthinsure.adapter.vectorstore.VectorStoreHandbookRetriever;
@@ -13,18 +15,27 @@ import com.myhealthinsure.domain.port.HandbookRetriever;
 import com.myhealthinsure.service.CoverageInquiryService;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.embedding.EmbeddingModel;
+import java.time.Clock;
+import java.time.Duration;
 import java.util.function.Supplier;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.context.annotation.Configuration;
 
 /** Composition root: wires production adapters into the coverage inquiry service. */
 @Configuration
 @ConditionalOnWebApplication
 public class CoverageWiring {
+
+    /** One clock decides "today" for the graph lookup and the current plan year for the flow. */
+    private static final Clock CLOCK = Clock.systemDefaultZone();
+
+    /** The bean name of the executor streamed answers run on. */
+    public static final String CHAT_STREAM_EXECUTOR = "chatStreamExecutor";
 
     @Bean(destroyMethod = "close")
     @ConditionalOnMissingBean(GraphStore.class)
@@ -33,8 +44,10 @@ public class CoverageWiring {
         return new Neo4jGraphStore(
                 Neo4jDrivers.connect(
                         neo4j.uri(), neo4j.user(), neo4j.password(), neo4j.connectionTimeout()),
-                neo4j.queryTimeout());
+                neo4j.queryTimeout(),
+                CLOCK);
     }
+
 
     @Bean
     @ConditionalOnMissingBean(HandbookRetriever.class)
@@ -53,8 +66,36 @@ public class CoverageWiring {
     @ConditionalOnMissingBean(CoverageLanguageModel.class)
     CoverageLanguageModel coverageLanguageModel(
             ChatClient.Builder chatClientBuilder, AppProperties properties) {
+        AppProperties.Llm llm = properties.llm();
+        Duration streamTimeout = llm == null || llm.streamTimeout() == null
+                ? SpringAiCoverageLanguageModel.DEFAULT_STREAM_TIMEOUT
+                : llm.streamTimeout();
         return new SpringAiCoverageLanguageModel(
-                chatClientBuilder.build(), answerOptions(properties.llm()));
+                chatClientBuilder.build(), extractOptions(llm), answerOptions(llm), streamTimeout);
+    }
+
+    /**
+     * Runs streamed answers (POST /api/v1/chat/stream) off the request thread. Each holds a thread
+     * while the model writes, so the pool bounds how many stream at once; past the queue, a stream
+     * is refused with an error event rather than waiting.
+     */
+    @Bean(name = CHAT_STREAM_EXECUTOR)
+    ThreadPoolTaskExecutor chatStreamExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setThreadNamePrefix("chat-stream-");
+        executor.setCorePoolSize(8);
+        executor.setMaxPoolSize(32);
+        executor.setQueueCapacity(64);
+        return executor;
+    }
+
+    /** OpenAI options for term extraction, or {@code null} when its effort is left blank. */
+    static Supplier<ChatOptions.Builder<?>> extractOptions(AppProperties.Llm llm) {
+        String effort = llm == null ? null : blankToNull(llm.extractReasoningEffort());
+        if (effort == null) {
+            return null;
+        }
+        return () -> OpenAiChatOptions.builder().reasoningEffort(effort);
     }
 
     /** OpenAI options for answer writing, or {@code null} when every setting is left blank. */
@@ -83,6 +124,7 @@ public class CoverageWiring {
     @Bean
     CoverageInquiryService coverageInquiryService(
             CoverageLanguageModel llm, GraphStore graphStore, HandbookRetriever retriever) {
-        return CoverageInquiryService.build(llm, graphStore, retriever);
+        return CoverageInquiryService.build(
+                llm, graphStore, retriever, new OntologyTermMatcher(), new OntologyPlanCalendar(), CLOCK);
     }
 }

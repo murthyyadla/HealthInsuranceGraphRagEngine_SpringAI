@@ -19,9 +19,15 @@ public final class HandbookIndexer {
 
     private HandbookIndexer() {}
 
-    /** Destructively rebuild {@code collectionName}; return the number of chunks indexed. */
+    /**
+     * Destructively rebuild {@code collectionName} from the handbook of seeded plan {@code planId},
+     * tagging each chunk with {@link HandbookMetadata}; return the number of chunks indexed.
+     *
+     * @throws IllegalArgumentException if {@code planId} is not seeded; the old index is kept
+     */
     public static int rebuild(
             Path pdfPath,
+            String planId,
             ChromaApi api,
             String tenant,
             String database,
@@ -30,10 +36,9 @@ public final class HandbookIndexer {
             int chunkSizeTokens) {
         log.atInfo().addKeyValue("pdf_path", pdfPath).log("Parsing handbook PDF");
         List<Document> pages = new PagePdfDocumentReader(new FileSystemResource(pdfPath)).get();
-        List<Document> chunks = TokenTextSplitter.builder()
-                .withChunkSize(chunkSizeTokens)
-                .build()
-                .apply(pages);
+        List<Document> chunks = HandbookMetadata.tag(
+                TokenTextSplitter.builder().withChunkSize(chunkSizeTokens).build().apply(pages),
+                planId);
 
         if (api.getCollection(tenant, database, collectionName) != null) {
             log.atInfo().addKeyValue("collection", collectionName).log("Removing old handbook index");
@@ -41,7 +46,10 @@ public final class HandbookIndexer {
         }
         ChromaVectorStore store =
                 ChromaStores.open(api, embeddings, tenant, database, collectionName, true);
-        log.atInfo().addKeyValue("chunks", chunks.size()).log("Embedding handbook chunks");
+        log.atInfo()
+                .addKeyValue("chunks", chunks.size())
+                .addKeyValue("plan_id", planId)
+                .log("Embedding handbook chunks");
         store.add(chunks);
         return chunks.size();
     }

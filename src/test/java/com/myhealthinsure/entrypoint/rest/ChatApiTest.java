@@ -25,7 +25,11 @@ import com.myhealthinsure.support.FakeGraphStore;
 import com.myhealthinsure.support.FakeRetriever;
 import com.myhealthinsure.support.JwtTestSupport;
 import com.myhealthinsure.support.JwtTestSupport.JwksServer;
+import com.myhealthinsure.domain.port.QuestionTermMatcher;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterAll;
@@ -116,8 +120,9 @@ class ChatApiTest {
             };
             GraphStore store = new GraphStore() {
                 @Override
-                public List<Map<String, Object>> findCoverage(List<String> terms) {
-                    return current.store.findCoverage(terms);
+                public List<Map<String, Object>> findCoverage(
+                        String planId, List<String> terms, List<Integer> planYears) {
+                    return current.store.findCoverage(planId, terms, planYears);
                 }
 
                 @Override
@@ -125,7 +130,12 @@ class ChatApiTest {
                     return current.store.coverageQuery();
                 }
             };
-            return CoverageInquiryService.build(llm, store, query -> current.retriever.retrieve(query));
+            return CoverageInquiryService.build(
+                    llm,
+                    store,
+                    (planId, query) -> current.retriever.retrieve(planId, query),
+                    QuestionTermMatcher.NONE,
+                    Clock.fixed(Instant.parse("2026-12-08T12:00:00Z"), ZoneOffset.UTC));
         }
     }
 
@@ -185,6 +195,7 @@ class ChatApiTest {
                 .andExpect(jsonPath("$.final_response").value(org.hamcrest.Matchers.containsString("Prior Authorization Required")))
                 .andExpect(jsonPath("$.final_response").value(org.hamcrest.Matchers.containsString("$250")));
         assertThat(store.searches).containsExactly(List.of("meniscus tear", "Imaging"));
+        assertThat(store.planIds).containsExactly("PPO-GOLD");
     }
 
     @Test
@@ -198,6 +209,7 @@ class ChatApiTest {
                 .andExpect(jsonPath("$.executed_cypher").value(FakeGraphStore.QUERY))
                 .andExpect(jsonPath("$.final_response").value(org.hamcrest.Matchers.containsString("20% coinsurance after deductible")));
         assertThat(retriever.queries).containsExactly(QUERY);
+        assertThat(retriever.planIds).containsExactly("PPO-GOLD");
     }
 
     @Test
@@ -225,6 +237,33 @@ class ChatApiTest {
                 .andExpect(jsonPath("$.executed_cypher").value(FakeGraphStore.QUERY))
                 .andExpect(jsonPath("$.final_response").value(org.hamcrest.Matchers.containsString("20% coinsurance after deductible")));
         assertThat(current.chat.synthesisPrompts).noneMatch(p -> p.contains("Errno 111"));
+    }
+
+    @Test
+    void aQuestionAboutAFuturePlanYearGetsANoticeWithoutSearching() throws Exception {
+        current.chat = new FakeChatModel(List.of("torn meniscus"), List.of("Imaging"));
+        current.chat.planYears = List.of(2026, 2027);
+        FakeGraphStore store = FakeGraphStore.returning(List.of(MRI_RULE));
+        current.store = store;
+        FakeRetriever retriever = FakeRetriever.returning(HANDBOOK);
+        current.retriever = retriever;
+
+        askQuery("Compare torn meniscus MRI in 2026 and 2027")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.final_response").value(
+                        "📅 Plan year 2027 doesn't exist: your plan's latest plan year is 2026. "
+                                + "Ask about 2026 or an earlier year."))
+                .andExpect(jsonPath("$.routing_path_taken").doesNotExist());
+        assertThat(store.searches).isEmpty();
+        assertThat(retriever.queries).isEmpty();
+    }
+
+    @Test
+    void severalMissingPlanYearsAreNamedTogether() {
+        assertThat(ChatController.planYearNotFoundNotice(
+                        new com.myhealthinsure.domain.error.PlanYearNotFoundException(List.of(2028, 2029), 2027)))
+                .isEqualTo("📅 Plan years 2028 and 2029 don't exist: your plan's latest plan year is 2027. "
+                        + "Ask about 2027 or an earlier year.");
     }
 
     @Test

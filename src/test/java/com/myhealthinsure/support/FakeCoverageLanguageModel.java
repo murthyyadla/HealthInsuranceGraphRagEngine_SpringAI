@@ -15,9 +15,15 @@ public final class FakeCoverageLanguageModel implements CoverageLanguageModel {
     public boolean declineGraphRecords = false;
     public final List<List<Map<String, Object>>> graphAnswers = new ArrayList<>();
     public final List<String> handbookAnswers = new ArrayList<>();
+    /** The questions terms were extracted from, in order. */
+    public final List<String> extractions = new ArrayList<>();
 
     public FakeCoverageLanguageModel(List<String> symptoms, List<String> benefits) {
-        this.terms = new ClinicalTerms(symptoms, benefits);
+        this(new ClinicalTerms(symptoms, benefits));
+    }
+
+    public FakeCoverageLanguageModel(ClinicalTerms terms) {
+        this.terms = terms;
     }
 
     public FakeCoverageLanguageModel() {
@@ -26,6 +32,7 @@ public final class FakeCoverageLanguageModel implements CoverageLanguageModel {
 
     @Override
     public ClinicalTerms extractTerms(String question) {
+        extractions.add(question);
         return terms;
     }
 

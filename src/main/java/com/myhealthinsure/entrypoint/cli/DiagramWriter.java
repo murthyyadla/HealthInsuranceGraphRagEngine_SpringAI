@@ -98,7 +98,7 @@ final class DiagramWriter {
         }
 
         @Override
-        public List<Map<String, Object>> findCoverage(List<String> terms) {
+        public List<Map<String, Object>> findCoverage(String planId, List<String> terms, List<Integer> planYears) {
             return List.of();
         }
 
@@ -108,7 +108,7 @@ final class DiagramWriter {
         }
 
         @Override
-        public List<String> retrieve(String query) {
+        public List<String> retrieve(String planId, String query) {
             return List.of();
         }
     }

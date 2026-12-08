@@ -2,7 +2,9 @@ package com.myhealthinsure.adapter.neo4j;
 
 import com.myhealthinsure.domain.error.GraphUnavailableException;
 import com.myhealthinsure.domain.port.GraphStore;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -19,7 +21,9 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Looks coverage up with the fixed {@link Ontology#COVERAGE_QUERY}, read-only and with a timeout,
- * over one long-lived driver. Terms reach Neo4j only as a query parameter.
+ * over one long-lived driver. Terms and plan years reach Neo4j only as query parameters. Coverage
+ * rules are looked up in the member's plan: in the plan years the question named, or else as of
+ * today on {@code clock}, so only the plan version in effect today answers.
  */
 public final class Neo4jGraphStore implements GraphStore, AutoCloseable {
 
@@ -31,19 +35,25 @@ public final class Neo4jGraphStore implements GraphStore, AutoCloseable {
 
     private final Driver driver;
     private final TransactionConfig transactionConfig;
+    private final Clock clock;
 
-    public Neo4jGraphStore(Driver driver, Duration queryTimeout) {
+    public Neo4jGraphStore(Driver driver, Duration queryTimeout, Clock clock) {
         this.driver = driver;
         this.transactionConfig = TransactionConfig.builder().withTimeout(queryTimeout).build();
+        this.clock = clock;
     }
 
     @Override
-    public List<Map<String, Object>> findCoverage(List<String> terms) {
+    public List<Map<String, Object>> findCoverage(String planId, List<String> terms, List<Integer> planYears) {
         List<String> searchable = searchableTerms(terms);
         if (searchable.isEmpty()) {
             return List.of();
         }
-        return runRead(Ontology.COVERAGE_QUERY, Map.of("terms", searchable));
+        return runRead(Ontology.COVERAGE_QUERY, Map.of(
+                "plan_id", planId,
+                "terms", searchable,
+                "plan_years", List.copyOf(planYears),
+                "as_of", LocalDate.now(clock)));
     }
 
     @Override

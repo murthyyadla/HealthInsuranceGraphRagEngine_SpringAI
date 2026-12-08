@@ -9,6 +9,7 @@ public final class FakeRetriever implements HandbookRetriever {
     private final List<String> chunks;
     private final RuntimeException error;
     public final List<String> queries = new ArrayList<>();
+    public final List<String> planIds = new ArrayList<>();
 
     private FakeRetriever(List<String> chunks, RuntimeException error) {
         this.chunks = chunks;
@@ -24,7 +25,8 @@ public final class FakeRetriever implements HandbookRetriever {
     }
 
     @Override
-    public List<String> retrieve(String query) {
+    public List<String> retrieve(String planId, String query) {
+        planIds.add(planId);
         queries.add(query);
         if (error != null) {
             throw error;

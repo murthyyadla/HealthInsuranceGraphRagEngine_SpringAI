@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="650" viewBox="0 0 1500 650" font-family="Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#555"/>
+    </marker>
+    <style>
+      .box { stroke-width: 1.6; rx: 8; }
+      .lbl { font-size: 13px; font-weight: bold; fill: #111; }
+      .txt { font-size: 12px; fill: #222; }
+      .edge { stroke: #555; stroke-width: 1.5; fill: none; marker-end: url(#arrow); }
+      .elbl { font-size: 11px; fill: #444; }
+      .plan { fill: #e8f0fe; stroke: #3b6fd8; }
+      .ver  { fill: #eef7ee; stroke: #3a8a3a; }
+      .rule { fill: #fff4e0; stroke: #c98a1b; }
+      .proc { fill: #f3e8fd; stroke: #8a4fd0; }
+      .cond { fill: #fde8ec; stroke: #c94a62; }
+    </style>
+  </defs>
+
+  <rect width="1500" height="650" fill="#fff"/>
+  <text x="20" y="28" font-size="16" font-weight="bold" fill="#111">Seeded coverage graph (adapter/neo4j/Ontology.java)</text>
+
+  <!-- Nodes -->
+  <rect class="box plan" x="20"  y="200" width="200" height="70"/>
+  <text class="lbl" x="120" y="228" text-anchor="middle">HealthPlan</text>
+  <text class="txt" x="120" y="248" text-anchor="middle">planId: PPO-Gold</text>
+
+  <rect class="box ver" x="320" y="70" width="200" height="70"/>
+  <text class="lbl" x="420" y="98" text-anchor="middle">PlanVersion</text>
+  <text class="txt" x="420" y="118" text-anchor="middle">2025-01-01 → 2025-12-31</text>
+
+  <rect class="box ver" x="320" y="330" width="200" height="70"/>
+  <text class="lbl" x="420" y="358" text-anchor="middle">PlanVersion</text>
+  <text class="txt" x="420" y="378" text-anchor="middle">2026-01-01 → 2026-12-31</text>
+
+  <rect class="box rule" x="610" y="55" width="200" height="100"/>
+  <text class="lbl" x="710" y="80" text-anchor="middle">CoverageRule</text>
+  <text class="txt" x="710" y="100" text-anchor="middle">service: MRI</text>
+  <text class="txt" x="710" y="118" text-anchor="middle">copay: $150</text>
+  <text class="txt" x="710" y="136" text-anchor="middle">priorAuth: false</text>
+
+  <rect class="box rule" x="610" y="315" width="200" height="100"/>
+  <text class="lbl" x="710" y="340" text-anchor="middle">CoverageRule</text>
+  <text class="txt" x="710" y="360" text-anchor="middle">service: MRI</text>
+  <text class="txt" x="710" y="378" text-anchor="middle">coinsurance: 20%</text>
+  <text class="txt" x="710" y="396" text-anchor="middle">priorAuth: true</text>
+
+  <rect class="box proc" x="920" y="190" width="220" height="90"/>
+  <text class="lbl" x="1030" y="216" text-anchor="middle">FHIR_Procedure</text>
+  <text class="txt" x="1030" y="236" text-anchor="middle">P002 · CPT 73721</text>
+  <text class="txt" x="1030" y="256" text-anchor="middle">Knee MRI Scan</text>
+
+  <rect class="box cond" x="1260" y="190" width="220" height="90"/>
+  <text class="lbl" x="1370" y="216" text-anchor="middle">FHIR_Condition</text>
+  <text class="txt" x="1370" y="236" text-anchor="middle">C001 · ICD-10 M23.22</text>
+  <text class="txt" x="1370" y="256" text-anchor="middle">Lateral Meniscus Tear</text>
+
+  <!-- Edges -->
+  <path class="edge" d="M220,225 L320,105"/>
+  <text class="elbl" x="228" y="82">HAS_VERSION</text>
+  <text class="elbl" x="228" y="96">planYear 2025</text>
+
+  <path class="edge" d="M220,245 L320,365"/>
+  <text class="elbl" x="228" y="388">HAS_VERSION</text>
+  <text class="elbl" x="228" y="402">planYear 2026</text>
+
+  <path class="edge" d="M520,105 L610,105"/>
+  <text class="elbl" x="565" y="98" text-anchor="middle">HAS_RULE</text>
+
+  <path class="edge" d="M520,365 L610,365"/>
+  <text class="elbl" x="565" y="358" text-anchor="middle">HAS_RULE</text>
+
+  <path class="edge" d="M810,105 L920,215"/>
+  <text class="elbl" x="872" y="150">APPLIES_TO</text>
+
+  <path class="edge" d="M810,365 L920,255"/>
+  <text class="elbl" x="872" y="326">APPLIES_TO</text>
+
+  <path class="edge" d="M1260,235 L1140,235"/>
+  <text class="elbl" x="1200" y="227" text-anchor="middle">INDICATES_</text>
+  <text class="elbl" x="1200" y="252" text-anchor="middle">PROCEDURE</text>
+
+  <!-- Unlinked nodes -->
+  <rect x="900" y="440" width="580" height="190" fill="#fafafa" stroke="#999" stroke-dasharray="5 4" rx="8"/>
+  <text class="elbl" x="915" y="460">Not connected: the coverage query can't reach these</text>
+
+  <rect class="box proc" x="920" y="480" width="250" height="90"/>
+  <text class="lbl" x="1045" y="506" text-anchor="middle">FHIR_Procedure</text>
+  <text class="txt" x="1045" y="526" text-anchor="middle">P001 · CPT 29881</text>
+  <text class="txt" x="1045" y="546" text-anchor="middle">Arthroscopic Meniscectomy</text>
+
+  <rect class="box cond" x="1210" y="480" width="250" height="90"/>
+  <text class="lbl" x="1335" y="506" text-anchor="middle">FHIR_Condition</text>
+  <text class="txt" x="1335" y="526" text-anchor="middle">C002 · ICD-10 M23.23</text>
+  <text class="txt" x="1335" y="546" text-anchor="middle">Medial Meniscus Tear</text>
+</svg>

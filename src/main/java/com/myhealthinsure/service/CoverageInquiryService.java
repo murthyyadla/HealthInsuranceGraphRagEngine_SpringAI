@@ -1,11 +1,17 @@
 package com.myhealthinsure.service;
 
+import com.myhealthinsure.domain.error.PlanYearNotFoundException;
 import com.myhealthinsure.domain.model.AuthContext;
 import com.myhealthinsure.domain.model.CoverageAnswer;
 import com.myhealthinsure.domain.model.CoverageQuestion;
+import com.myhealthinsure.domain.port.AnswerTokens;
 import com.myhealthinsure.domain.port.CoverageLanguageModel;
 import com.myhealthinsure.domain.port.GraphStore;
 import com.myhealthinsure.domain.port.HandbookRetriever;
+import com.myhealthinsure.domain.port.PlanCalendar;
+import com.myhealthinsure.domain.port.QuestionTermMatcher;
+import java.time.Clock;
+import java.util.function.Function;
 import com.myhealthinsure.service.agent.CoverageGraph;
 import com.myhealthinsure.service.agent.CoverageState;
 import java.util.concurrent.CompletionException;
@@ -21,14 +27,55 @@ public final class CoverageInquiryService {
     private static final Logger log = LoggerFactory.getLogger(CoverageInquiryService.class);
 
     private final CompiledGraph<CoverageState> flow;
+    /** Builds a flow that streams its answer to the given tokens; null when streaming isn't offered. */
+    private final Function<AnswerTokens, CompiledGraph<CoverageState>> streamingFlow;
 
     public CoverageInquiryService(CompiledGraph<CoverageState> flow) {
-        this.flow = flow;
+        this(flow, null);
     }
 
+    private CoverageInquiryService(
+            CompiledGraph<CoverageState> flow,
+            Function<AnswerTokens, CompiledGraph<CoverageState>> streamingFlow) {
+        this.flow = flow;
+        this.streamingFlow = streamingFlow;
+    }
+
+    /** Every question's terms are extracted by the model; the current year is the system's. */
     public static CoverageInquiryService build(
             CoverageLanguageModel llm, GraphStore graphStore, HandbookRetriever retriever) {
-        return new CoverageInquiryService(CoverageGraph.build(llm, graphStore, retriever));
+        return build(llm, graphStore, retriever, QuestionTermMatcher.NONE, Clock.systemDefaultZone());
+    }
+
+    /**
+     * Terms {@code matcher} finds skip the model; the model extracts the rest. No plan's years are
+     * known, so a question about a year after the current calendar year ({@code clock}) is refused
+     * with {@link PlanYearNotFoundException}.
+     */
+    public static CoverageInquiryService build(
+            CoverageLanguageModel llm,
+            GraphStore graphStore,
+            HandbookRetriever retriever,
+            QuestionTermMatcher matcher,
+            Clock clock) {
+        return build(llm, graphStore, retriever, matcher, PlanCalendar.NONE, clock);
+    }
+
+    /**
+     * Terms {@code matcher} finds skip the model; the model extracts the rest. A question about a
+     * year after the member's plan's latest ({@code calendar}; for a plan it doesn't know, the
+     * current calendar year on {@code clock}) is refused with {@link PlanYearNotFoundException}.
+     */
+    public static CoverageInquiryService build(
+            CoverageLanguageModel llm,
+            GraphStore graphStore,
+            HandbookRetriever retriever,
+            QuestionTermMatcher matcher,
+            PlanCalendar calendar,
+            Clock clock) {
+        return new CoverageInquiryService(
+                CoverageGraph.build(llm, graphStore, retriever, matcher, calendar, clock, AnswerTokens.NONE),
+                tokens -> CoverageGraph.build(llm, graphStore, retriever, matcher, calendar, clock, tokens));
     }
 
     /** The underlying LangGraph4j graph, e.g. for drawing it. */
@@ -36,14 +83,28 @@ public final class CoverageInquiryService {
         return flow;
     }
 
+    /** @throws PlanYearNotFoundException when the question asks about a plan year after the plan's latest */
     public CoverageAnswer answer(CoverageQuestion question, AuthContext auth) {
+        return answer(question, auth, AnswerTokens.NONE);
+    }
+
+    /**
+     * {@link #answer(CoverageQuestion, AuthContext)}, handing {@code tokens} the answer's text as
+     * it is written. Only the answer that is returned is streamed: a graph answer that doesn't apply
+     * hands over nothing before the handbook answers. The flow is compiled for this question, with
+     * {@code tokens} built into its answer steps.
+     */
+    public CoverageAnswer answer(CoverageQuestion question, AuthContext auth, AnswerTokens tokens) {
         log.atInfo()
                 .addKeyValue("member_id", auth.memberId())
                 .addKeyValue("plan_id", auth.planId())
                 .addKeyValue("question", question.text())
                 .log("Coverage question received");
 
-        CoverageState result = invoke(question, auth);
+        CoverageState result = invoke(question, auth, tokens);
+        if (!result.rejectedPlanYears().isEmpty()) {
+            throw new PlanYearNotFoundException(result.rejectedPlanYears(), result.latestPlanYear());
+        }
         CoverageAnswer answer = new CoverageAnswer(
                 auth,
                 question.text(),
@@ -58,13 +119,16 @@ public final class CoverageInquiryService {
                 .addKeyValue("plan_id", auth.planId())
                 .addKeyValue("routing_path", answer.routingPath().label())
                 .addKeyValue("terms", answer.extractedTerms())
+                .addKeyValue("plan_years", result.planYears())
                 .log("Coverage question answered");
         return answer;
     }
 
-    private CoverageState invoke(CoverageQuestion question, AuthContext auth) {
+    private CoverageState invoke(CoverageQuestion question, AuthContext auth, AnswerTokens tokens) {
+        CompiledGraph<CoverageState> run =
+                tokens == AnswerTokens.NONE || streamingFlow == null ? flow : streamingFlow.apply(tokens);
         try {
-            return flow.invoke(CoverageState.initial(question.text(), auth))
+            return run.invoke(CoverageState.initial(question.text(), auth))
                     .orElseThrow(() -> new IllegalStateException("Flow produced no state"));
         } catch (RuntimeException e) {
             throw rootRuntimeCause(e);

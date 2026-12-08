@@ -13,6 +13,10 @@ public final class FakeGraphStore implements GraphStore {
     private final RuntimeException error;
     /** The terms of every coverage lookup, in order. */
     public final List<List<String>> searches = new ArrayList<>();
+    /** The plan id of every coverage lookup, in order. */
+    public final List<String> planIds = new ArrayList<>();
+    /** The plan years of every coverage lookup, in order. */
+    public final List<List<Integer>> planYears = new ArrayList<>();
 
     private FakeGraphStore(List<Map<String, Object>> records, RuntimeException error) {
         this.records = records;
@@ -28,7 +32,9 @@ public final class FakeGraphStore implements GraphStore {
     }
 
     @Override
-    public List<Map<String, Object>> findCoverage(List<String> terms) {
+    public List<Map<String, Object>> findCoverage(String planId, List<String> terms, List<Integer> planYears) {
+        planIds.add(planId);
+        this.planYears.add(List.copyOf(planYears));
         searches.add(List.copyOf(terms));
         if (error != null) {
             throw error;

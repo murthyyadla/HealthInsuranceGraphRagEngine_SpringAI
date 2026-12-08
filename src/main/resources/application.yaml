@@ -39,6 +39,9 @@ app:
     top-k: ${RETRIEVER_K:2}
     pdf-path: ${HANDBOOK_PDF_PATH:data/BenefitSummary.pdf}
     chunk-size-tokens: ${HANDBOOK_CHUNK_SIZE_TOKENS:150}
+    # The seeded plan (Ontology.java) the handbook PDF describes; chunks are tagged with it and
+    # retrieval only returns a member's own plan's chunks. Re-run ingest-handbook after changing it.
+    plan-id: ${HANDBOOK_PLAN_ID:PPO-Gold}
   jwt:
     jwks-url: ${JWT_JWKS_URL:}
     issuer: ${JWT_ISSUER:}
@@ -47,11 +50,15 @@ app:
     clock-skew: ${JWT_LEEWAY:30s}
     jwks-timeout: ${JWKS_TIMEOUT:5s}
   llm:
-    # Answer writing only; it runs after routing. Term extraction keeps the model default because
-    # its terms decide what the graph is searched for. Blank = model default.
+    # Blank = model default. Answer writing runs after routing, so it can't change the source.
     answer-reasoning-effort: ${LLM_ANSWER_REASONING_EFFORT:low}
     # Shorter replies: output length is most of the answer step's time.
     answer-verbosity: ${LLM_ANSWER_VERBOSITY:low}
+    # Term extraction runs only for questions that name nothing in the ontology (those are matched
+    # without the model). At the default effort it took 8-12 s; low trades a little term quality.
+    extract-reasoning-effort: ${LLM_EXTRACT_REASONING_EFFORT:low}
+    # A streamed answer (POST /api/v1/chat/stream) fails if no new text arrives for this long.
+    stream-timeout: ${LLM_TIMEOUT:60s}
   http:
     allowed-origins: ${ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:3000,http://localhost:8000,http://127.0.0.1:8000}
 

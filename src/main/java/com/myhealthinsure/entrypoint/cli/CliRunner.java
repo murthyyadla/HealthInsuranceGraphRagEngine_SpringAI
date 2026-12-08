@@ -8,6 +8,7 @@ import com.myhealthinsure.config.AppProperties;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Year;
 import java.util.List;
 import org.neo4j.driver.Driver;
 import org.neo4j.driver.exceptions.Neo4jException;
@@ -63,7 +64,7 @@ public class CliRunner implements ApplicationRunner, ExitCodeGenerator {
         log.atInfo().addKeyValue("uri", neo4j.uri()).log("Connecting to Neo4j");
         try (Driver driver = Neo4jDrivers.connect(
                 neo4j.uri(), neo4j.user(), neo4j.password(), neo4j.connectionTimeout())) {
-            OntologySeeder.seed(driver, neo4j.queryTimeout());
+            OntologySeeder.seed(driver, neo4j.queryTimeout(), Year.now());
         } catch (Neo4jException e) {
             log.atError().setCause(e).addKeyValue("uri", neo4j.uri()).log("Failed to seed the graph");
             return 1;
@@ -85,6 +86,7 @@ public class CliRunner implements ApplicationRunner, ExitCodeGenerator {
         try {
             int chunks = HandbookIndexer.rebuild(
                     pdf,
+                    handbook.planId(),
                     ChromaStores.api(handbook.chromaUrl(), handbook.timeout()),
                     handbook.tenant(),
                     handbook.database(),
@@ -96,6 +98,12 @@ public class CliRunner implements ApplicationRunner, ExitCodeGenerator {
         } catch (RestClientException e) {
             log.atError().setCause(e).addKeyValue("chroma_url", handbook.chromaUrl())
                     .log("Failed to rebuild the handbook index");
+            return 1;
+        } catch (IllegalArgumentException e) {
+            log.atError()
+                    .addKeyValue("plan_id", handbook.planId())
+                    .addKeyValue("reason", e.getMessage())
+                    .log("Handbook plan is not seeded: set HANDBOOK_PLAN_ID to the plan this PDF describes");
             return 1;
         }
     }

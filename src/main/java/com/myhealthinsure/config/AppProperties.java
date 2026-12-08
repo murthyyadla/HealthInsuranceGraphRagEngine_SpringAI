@@ -18,7 +18,11 @@ public record AppProperties(Neo4j neo4j, Handbook handbook, Jwt jwt, Http http, 
             Duration connectionTimeout,
             Duration queryTimeout) {}
 
-    /** The handbook index must be built with the same embedding model it is queried with. */
+    /**
+     * The handbook index must be built with the same embedding model it is queried with.
+     * {@code planId} is the seeded health plan the handbook PDF describes; its chunks are tagged
+     * with it, and members of other plans are not shown them.
+     */
     public record Handbook(
             String chromaUrl,
             String tenant,
@@ -27,7 +31,8 @@ public record AppProperties(Neo4j neo4j, Handbook handbook, Jwt jwt, Http http, 
             Duration timeout,
             int topK,
             String pdfPath,
-            int chunkSizeTokens) {}
+            int chunkSizeTokens,
+            String planId) {}
 
     /** RS256 JWTs carrying member_id and plan_id, verified against the issuer's JWKS. */
     public record Jwt(
@@ -41,9 +46,13 @@ public record AppProperties(Neo4j neo4j, Handbook handbook, Jwt jwt, Http http, 
     public record Http(List<String> allowedOrigins) {}
 
     /**
-     * Options for answer writing only: reasoning effort (minimal, low, medium, high) and verbosity
-     * (low, medium, high). Blank keeps the model's default. Term extraction always uses the model's
-     * defaults.
+     * Options per LLM step: reasoning effort (minimal, low, medium, high) and, for answers,
+     * verbosity (low, medium, high). Blank keeps the model's default. {@code streamTimeout} is how
+     * long a streamed answer may go without new text before it fails.
      */
-    public record Llm(String answerReasoningEffort, String answerVerbosity) {}
+    public record Llm(
+            String answerReasoningEffort,
+            String answerVerbosity,
+            String extractReasoningEffort,
+            Duration streamTimeout) {}
 }

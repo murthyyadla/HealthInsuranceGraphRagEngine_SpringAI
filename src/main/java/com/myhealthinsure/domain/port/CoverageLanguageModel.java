@@ -17,4 +17,22 @@ public interface CoverageLanguageModel {
     Optional<String> answerFromGraph(String question, List<Map<String, Object>> records);
 
     String answerFromHandbook(String question, String handbookContext);
+
+    /**
+     * {@link #answerFromGraph}, handing {@code tokens} the answer's text as it is written. Nothing
+     * is handed over when the records don't apply. By default the answer is handed over whole.
+     */
+    default Optional<String> answerFromGraph(
+            String question, List<Map<String, Object>> records, AnswerTokens tokens) {
+        Optional<String> answer = answerFromGraph(question, records);
+        answer.ifPresent(tokens::accept);
+        return answer;
+    }
+
+    /** {@link #answerFromHandbook}, handing {@code tokens} the answer's text as it is written. */
+    default String answerFromHandbook(String question, String handbookContext, AnswerTokens tokens) {
+        String answer = answerFromHandbook(question, handbookContext);
+        tokens.accept(answer);
+        return answer;
+    }
 }

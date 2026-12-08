@@ -11,7 +11,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.myhealthinsure.domain.error.GraphUnavailableException;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +45,9 @@ import org.neo4j.driver.exceptions.TransientException;
 class Neo4jGraphStoreTest {
 
     static final Map<String, Object> MRI_RULE = Map.of("procedure", "Knee MRI Scan", "copay", "$250");
+    static final String PLAN = "PPO-Gold";
+    static final LocalDate TODAY = LocalDate.of(2026, 12, 7);
+    static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-07T15:00:00Z"), ZoneId.of("UTC"));
 
     final Driver driver = mock(Driver.class);
     final Session session = mock(Session.class);
@@ -64,15 +71,59 @@ class Neo4jGraphStoreTest {
     }
 
     Neo4jGraphStore store() {
-        return new Neo4jGraphStore(driver, Duration.ofSeconds(5));
+        return new Neo4jGraphStore(driver, Duration.ofSeconds(5), CLOCK);
+    }
+
+    static Map<String, Object> params(List<String> terms) {
+        return Map.of("plan_id", PLAN, "terms", terms, "plan_years", List.of(), "as_of", TODAY);
+    }
+
+    @Test
+    void looksCoverageUpAsOfTodaySoOnlyTheCurrentPlanYearAnswers() {
+        graphReturns(List.of());
+        // 23:30 on 31 Dec in New York is already 1 Jan in UTC: the clock's zone decides the day.
+        Clock newYearsEve = Clock.fixed(Instant.parse("2027-01-01T04:30:00Z"), ZoneId.of("America/New_York"));
+
+        new Neo4jGraphStore(driver, Duration.ofSeconds(5), newYearsEve).findCoverage(PLAN, List.of("MRI"), List.of());
+
+        verify(tx).run(Ontology.COVERAGE_QUERY,
+                Map.of("plan_id", PLAN, "terms", List.of("MRI"), "plan_years", List.of(), "as_of", LocalDate.of(2026, 12, 31)));
+        assertThat(Ontology.COVERAGE_QUERY)
+                .contains("size($plan_years) = 0 AND pv.validFrom <= $as_of AND $as_of <= pv.validTo");
+    }
+
+    @Test
+    void namedPlanYearsAreLookedUpInsteadOfTodaysVersionOldestFirst() {
+        // Regression: the query only ever used the version in effect today, so "compare 2025 and
+        // 2026" got the 2026 rule alone and the comparison fell back to the handbook.
+        graphReturns(List.of());
+
+        store().findCoverage(PLAN, List.of("meniscus tear"), List.of(2025, 2026));
+
+        verify(tx).run(Ontology.COVERAGE_QUERY, Map.of(
+                "plan_id", PLAN, "terms", List.of("meniscus tear"), "plan_years", List.of(2025, 2026), "as_of", TODAY));
+        assertThat(Ontology.COVERAGE_QUERY)
+                .contains("version.planYear IN $plan_years")
+                .contains("ORDER BY plan_year");
+    }
+
+    @Test
+    void looksCoverageUpOnlyInTheMembersPlan() {
+        graphReturns(List.of());
+
+        store().findCoverage("HMO-Silver", List.of("MRI"), List.of());
+
+        verify(tx).run(Ontology.COVERAGE_QUERY,
+                Map.of("plan_id", "HMO-Silver", "terms", List.of("MRI"), "plan_years", List.of(), "as_of", TODAY));
+        assertThat(Ontology.COVERAGE_QUERY).contains("toLower(plan.planId) = toLower($plan_id)");
     }
 
     @Test
     void returnsEachMatchingRecordAsAMap() {
         graphReturns(List.of(MRI_RULE));
 
-        assertThat(store().findCoverage(List.of("meniscus tear", "Imaging"))).containsExactly(MRI_RULE);
-        verify(tx).run(Ontology.COVERAGE_QUERY, Map.of("terms", List.of("meniscus tear", "Imaging")));
+        assertThat(store().findCoverage(PLAN, List.of("meniscus tear", "Imaging"), List.of())).containsExactly(MRI_RULE);
+        verify(tx).run(Ontology.COVERAGE_QUERY, params(List.of("meniscus tear", "Imaging")));
     }
 
     @Test
@@ -80,9 +131,9 @@ class Neo4jGraphStoreTest {
         graphReturns(List.of());
         String hostile = "x' OR 1=1 DETACH DELETE c //";
 
-        store().findCoverage(List.of(hostile));
+        store().findCoverage(PLAN, List.of(hostile), List.of());
 
-        verify(tx).run(Ontology.COVERAGE_QUERY, Map.of("terms", List.of(hostile)));
+        verify(tx).run(Ontology.COVERAGE_QUERY, params(List.of(hostile)));
         assertThat(store().coverageQuery()).isEqualTo(Ontology.COVERAGE_QUERY);
     }
 
@@ -91,14 +142,14 @@ class Neo4jGraphStoreTest {
         graphReturns(List.of());
 
         // "" matches every name and "er" matches "Lateral"; "mri" repeats "MRI".
-        store().findCoverage(Arrays.asList(" MRI ", "", "  ", null, "er", "mri", "Imaging"));
+        store().findCoverage(PLAN, Arrays.asList(" MRI ", "", "  ", null, "er", "mri", "Imaging"), List.of());
 
-        verify(tx).run(Ontology.COVERAGE_QUERY, Map.of("terms", List.of("MRI", "Imaging")));
+        verify(tx).run(Ontology.COVERAGE_QUERY, params(List.of("MRI", "Imaging")));
     }
 
     @Test
     void noSearchableTermsMeansNoQueryAtAll() {
-        assertThat(store().findCoverage(List.of("", "er"))).isEmpty();
+        assertThat(store().findCoverage(PLAN, List.of("", "er"), List.of())).isEmpty();
         verifyNoInteractions(driver);
     }
 
@@ -107,7 +158,7 @@ class Neo4jGraphStoreTest {
     void runsOnlyInAReadTransactionWithATimeout() {
         graphReturns(List.of(MRI_RULE));
 
-        store().findCoverage(List.of("meniscus tear"));
+        store().findCoverage(PLAN, List.of("meniscus tear"), List.of());
 
         ArgumentCaptor<SessionConfig> sessionConfig = ArgumentCaptor.forClass(SessionConfig.class);
         verify(driver).session(sessionConfig.capture());
@@ -134,7 +185,7 @@ class Neo4jGraphStoreTest {
         when(session.executeRead(any(TransactionCallback.class), any(TransactionConfig.class)))
                 .thenThrow(error);
 
-        assertThatThrownBy(() -> store().findCoverage(List.of("meniscus tear")))
+        assertThatThrownBy(() -> store().findCoverage(PLAN, List.of("meniscus tear"), List.of()))
                 .isInstanceOf(GraphUnavailableException.class)
                 .hasCause(error);
         verify(session).close();
@@ -145,8 +196,8 @@ class Neo4jGraphStoreTest {
         graphReturns(List.of(MRI_RULE));
         Neo4jGraphStore store = store();
 
-        store.findCoverage(List.of("meniscus tear"));
-        store.findCoverage(List.of("Knee MRI"));
+        store.findCoverage(PLAN, List.of("meniscus tear"), List.of());
+        store.findCoverage(PLAN, List.of("Knee MRI"), List.of());
         verify(driver, never()).close();
 
         store.close();

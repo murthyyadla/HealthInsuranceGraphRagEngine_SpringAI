@@ -36,6 +36,29 @@ class DomainModelTest {
     }
 
     @Test
+    void clinicalTermsPlanYearsAreDistinctAndSortedAndDefaultToNone() {
+        assertThat(new ClinicalTerms(List.of(), List.of(), List.of(2026, 2025, 2026)).planYears())
+                .containsExactly(2025, 2026);
+        assertThat(new ClinicalTerms(List.of("x"), List.of()).planYears()).isEmpty();
+        assertThat(new ClinicalTerms(null, null, null).planYears()).isEmpty();
+    }
+
+    @Test
+    void clinicalTermsKeepOnlyPlausiblePlanYearsAtMostFive() {
+        assertThat(new ClinicalTerms(List.of(), List.of(), List.of(73721, 150, 2025)).planYears())
+                .containsExactly(2025);
+        assertThat(new ClinicalTerms(List.of(), List.of(),
+                        List.of(2020, 2021, 2022, 2023, 2024, 2025, 2026)).planYears())
+                .containsExactly(2020, 2021, 2022, 2023, 2024);
+    }
+
+    @Test
+    void clinicalTermsWithOnlyPlanYearsAreEmpty() {
+        assertThat(new ClinicalTerms(List.of(), List.of(), List.of(2025)).isEmpty()).isTrue();
+        assertThat(new ClinicalTerms(List.of(), List.of("Imaging")).isEmpty()).isFalse();
+    }
+
+    @Test
     void routingPathLabelsAreThePublicContract() {
         assertThat(RoutingPath.GRAPH.label()).isEqualTo("Graph Ontology Path (Neo4j)");
         assertThat(RoutingPath.HANDBOOK.label()).isEqualTo("Vector Fallback Path (ChromaDB)");

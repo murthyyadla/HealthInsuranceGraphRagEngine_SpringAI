@@ -29,6 +29,22 @@ contains any extracted term, or a term contains one of the node's `aliases` as w
 (e.g. "Diagnostic imaging (MRI)" → `mri` → "Knee MRI Scan"). The LLM never writes Cypher.
 Aliases are seeded with the graph, so re-run `seed-graph` after changing them.
 
+Coverage is organised by health plan and plan year:
+
+```
+(:HealthPlan {planId})
+  -[:HAS_VERSION {planYear}]-> (:PlanVersion {validFrom, validTo})
+  -[:HAS_RULE]-> (:CoverageRule {service, copay | coinsurance, priorAuth})
+  -[:APPLIES_TO]-> (:FHIR_Procedure) <-[:INDICATES_PROCEDURE]- (:FHIR_Condition)
+```
+
+A lookup only searches the member's plan (the token's `plan_id`, ignoring case) and the plan
+version in effect today (`validFrom <= $as_of <= validTo`, Neo4j dates). Each plan's rules are kept
+by plan year in `Ontology.java` (`PLANS`); a uniqueness constraint keeps one `HealthPlan` per
+`planId`. For a new plan year, add its rules and re-run `seed-graph`; earlier years are never
+changed. Until then the plan has no version that year, lookups fall back to the handbook, and
+`seed-graph` logs a warning.
+
 Only a non-empty graph result is answered from the graph. No clinical terms, zero records, a
 Neo4j failure (unreachable, timeout, rejected query), or records that don't apply to what was
 asked (the graph-answer step replies `NO_APPLICABLE_RULE`, e.g. a knee-MRI rule for a shoulder-MRI
@@ -68,12 +84,18 @@ On the host instead: `./gradlew bootRun`, with `NEO4J_URI=bolt://localhost:7687`
 |---|---|
 | *(none)* | REST API on `:8000` |
 | `seed-graph` | `DETACH DELETE` everything, then seed the ontology |
-| `ingest-handbook` | Rebuild the Chroma collection from `HANDBOOK_PDF_PATH` |
+| `ingest-handbook` | Rebuild the Chroma collection from `HANDBOOK_PDF_PATH`, tagging chunks with the graph's metadata |
 | `draw-graph [--png] [--output=FILE]` | Write the flow as Mermaid (PNG via mermaid.ink) |
 
 The default Chroma tenant/database/collection (`default_tenant`/`default_database`/`langchain`)
-match what the Python engine writes, so mounting its `database/` directory into the Chroma
-container reuses the existing index.
+match what the Python engine writes.
+
+Each handbook chunk carries the coverage graph's metadata, read from `Ontology.java`: `plan_id`
+(the seeded plan the PDF describes, `HANDBOOK_PLAN_ID`, default `PPO-Gold`) and, for the
+conditions and procedures the chunk names (by display name or alias), `condition_ids`,
+`icd10_codes`, `procedure_ids` and `cpt_codes`. Retrieval returns only chunks of the member's own
+plan. An index built before this tagging (including one written by the Python engine) has no plan
+on its chunks, so it returns nothing: re-run `ingest-handbook`.
 
 ## Configuration
 

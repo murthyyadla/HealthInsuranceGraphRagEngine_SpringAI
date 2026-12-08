@@ -16,6 +16,9 @@ public final class CoverageState extends AgentState {
     static final String PLAN_ID = "plan_id";
     static final String USER_QUERY = "user_query";
     static final String EXTRACTED_ENTITIES = "extracted_entities";
+    static final String PLAN_YEARS = "plan_years";
+    static final String REJECTED_PLAN_YEARS = "rejected_plan_years";
+    static final String LATEST_PLAN_YEAR = "latest_plan_year";
     static final String EXECUTED_CYPHER = "executed_cypher";
     static final String GRAPH_RESULTS = "graph_results";
     static final String GRAPH_OUTCOME = "graph_outcome";
@@ -33,6 +36,8 @@ public final class CoverageState extends AgentState {
         state.put(PLAN_ID, auth.planId());
         state.put(USER_QUERY, question);
         state.put(EXTRACTED_ENTITIES, List.of());
+        state.put(PLAN_YEARS, List.of());
+        state.put(REJECTED_PLAN_YEARS, List.of());
         state.put(EXECUTED_CYPHER, "");
         state.put(GRAPH_RESULTS, List.of());
         state.put(GRAPH_OUTCOME, GraphOutcome.EMPTY);
@@ -55,6 +60,21 @@ public final class CoverageState extends AgentState {
 
     public List<String> extractedEntities() {
         return this.<List<String>>value(EXTRACTED_ENTITIES).orElse(List.of());
+    }
+
+    /** The plan years the question named; empty means the plan year in effect today. */
+    public List<Integer> planYears() {
+        return this.<List<Integer>>value(PLAN_YEARS).orElse(List.of());
+    }
+
+    /** Plan years the question named that are after the plan's latest; the flow stops when any are. */
+    public List<Integer> rejectedPlanYears() {
+        return this.<List<Integer>>value(REJECTED_PLAN_YEARS).orElse(List.of());
+    }
+
+    /** The plan's latest plan year, set when the flow stopped for {@link #rejectedPlanYears}. */
+    public int latestPlanYear() {
+        return this.<Integer>value(LATEST_PLAN_YEAR).orElse(0);
     }
 
     /** The graph query that ran, or "" when the graph was not queried. */

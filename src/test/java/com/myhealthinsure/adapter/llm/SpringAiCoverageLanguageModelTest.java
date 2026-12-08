@@ -3,8 +3,11 @@ package com.myhealthinsure.adapter.llm;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.myhealthinsure.support.FakeChatModel;
+import com.myhealthinsure.domain.port.AnswerTokens;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.openai.OpenAiChatOptions;
@@ -29,6 +32,67 @@ class SpringAiCoverageLanguageModelTest {
         assertThat(reasoningEffort(model, "extract")).isNull();
         assertThat(model.optionsByKind.values())
                 .allSatisfy(o -> assertThat(o.getModel()).isEqualTo(FakeChatModel.DEFAULT_MODEL));
+    }
+
+    @Test
+    void aStreamedHandbookAnswerArrivesInPiecesAndWhole() {
+        var model = new FakeChatModel();
+        List<String> pieces = new ArrayList<>();
+
+        String answer = adapter(model).answerFromHandbook("q", "MRI: covered", pieces::add);
+
+        assertThat(model.streamedCalls).isEqualTo(1);
+        assertThat(pieces).hasSizeGreaterThan(1);
+        assertThat(String.join("", pieces)).isEqualTo(answer).contains("MRI: covered");
+    }
+
+    @Test
+    void aStreamedGraphAnswerArrivesInPieces() {
+        var model = new FakeChatModel();
+        List<String> pieces = new ArrayList<>();
+
+        Optional<String> answer = adapter(model).answerFromGraph(
+                "q", List.of(Map.of("rule", "20% coinsurance")), pieces::add);
+
+        assertThat(answer).isPresent();
+        assertThat(String.join("", pieces)).isEqualTo(answer.get()).contains("20% coinsurance");
+    }
+
+    @Test
+    void aStreamedGraphAnswerThatDeclinesStreamsNothing() {
+        var model = new FakeChatModel();
+        model.graphAnswerReply = SpringAiCoverageLanguageModel.NO_APPLICABLE_RULE;
+        List<String> pieces = new ArrayList<>();
+
+        Optional<String> answer = adapter(model).answerFromGraph(
+                "shoulder MRI?", List.of(Map.of("procedure", "Knee MRI Scan")), pieces::add);
+
+        assertThat(answer).isEmpty();
+        assertThat(pieces).isEmpty();
+    }
+
+    @Test
+    void withoutATokenSinkAnswersAreNotStreamed() {
+        var model = new FakeChatModel();
+
+        adapter(model).answerFromHandbook("q", "ctx", AnswerTokens.NONE);
+
+        assertThat(model.streamedCalls).isZero();
+    }
+
+    @Test
+    void termExtractionGetsItsOwnOptions() {
+        var model = new FakeChatModel();
+        var llm = new SpringAiCoverageLanguageModel(
+                ChatClient.create(model),
+                () -> OpenAiChatOptions.builder().reasoningEffort("minimal"),
+                () -> OpenAiChatOptions.builder().reasoningEffort("low"));
+
+        llm.extractTerms("Is a knee MRI covered?");
+        llm.answerFromHandbook("q", "MRI: covered");
+
+        assertThat(reasoningEffort(model, "extract")).isEqualTo("minimal");
+        assertThat(reasoningEffort(model, "synthesis")).isEqualTo("low");
     }
 
     @Test
@@ -57,6 +121,27 @@ class SpringAiCoverageLanguageModelTest {
 
         assertThat(terms.symptoms()).containsExactly("meniscus tear");
         assertThat(terms.benefits()).containsExactly("Imaging");
+        assertThat(terms.planYears()).isEmpty();
+    }
+
+    @Test
+    void extractsThePlanYearsAQuestionNamesKeepingOnlyPlausibleYears() {
+        var model = new FakeChatModel(List.of("torn meniscus"), List.of("Imaging (MRI)"));
+        // 73721 is a CPT code and 150 a copay: neither is a plan year.
+        model.planYears = List.of(2026, 2025, 2026, 73721, 150);
+
+        var terms = adapter(model).extractTerms("Compare torn meniscus MRI in 2026 and 2025");
+
+        assertThat(terms.planYears()).containsExactly(2025, 2026);
+    }
+
+    @Test
+    void atMostFivePlanYearsAreKept() {
+        var model = new FakeChatModel();
+        model.planYears = List.of(2020, 2021, 2022, 2023, 2024, 2025, 2026);
+
+        assertThat(adapter(model).extractTerms("every year").planYears())
+                .containsExactly(2020, 2021, 2022, 2023, 2024);
     }
 
     @Test

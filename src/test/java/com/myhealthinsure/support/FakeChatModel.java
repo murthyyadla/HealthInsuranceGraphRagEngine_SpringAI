@@ -12,6 +12,7 @@ import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.openai.OpenAiChatOptions;
+import reactor.core.publisher.Flux;
 
 /**
  * Spring AI chat-model stand-in, used to drive the real Spring AI adapter.
@@ -29,6 +30,8 @@ public class FakeChatModel implements ChatModel {
     public final List<String> synthesisPrompts = new ArrayList<>();
     /** When set, the reply to graph-answer prompts (e.g. the "no applicable rule" marker). */
     public String graphAnswerReply;
+    /** Plan years in the term-extraction reply; {@code null} leaves the field out, as older replies did. */
+    public List<Integer> planYears;
     /** The options each kind of call arrived with: "extract" or "synthesis". */
     public final Map<String, ChatOptions> optionsByKind = new LinkedHashMap<>();
 
@@ -54,12 +57,39 @@ public class FakeChatModel implements ChatModel {
 
     @Override
     public ChatResponse call(Prompt prompt) {
+        return response(reply(prompt));
+    }
+
+    /** Streams the same reply as {@link #call}, in pieces of {@link #STREAM_PIECE} characters. */
+    @Override
+    public Flux<ChatResponse> stream(Prompt prompt) {
+        streamedCalls++;
+        String reply = reply(prompt);
+        List<String> pieces = new ArrayList<>();
+        for (int i = 0; i < reply.length(); i += STREAM_PIECE) {
+            pieces.add(reply.substring(i, Math.min(reply.length(), i + STREAM_PIECE)));
+        }
+        return Flux.fromIterable(pieces).map(FakeChatModel::response);
+    }
+
+    public static final int STREAM_PIECE = 5;
+    /** How many calls were streamed. */
+    public int streamedCalls;
+
+    private static ChatResponse response(String text) {
+        return new ChatResponse(List.of(new Generation(new AssistantMessage(text))));
+    }
+
+    private String reply(Prompt prompt) {
         String text = prompt.getContents();
         String reply;
         if (text.contains("extract clinical terms")) {
             optionsByKind.put("extract", prompt.getOptions());
-            reply = "{\"extracted_symptoms\": %s, \"standard_sbc_benefits\": %s}"
-                    .formatted(json(symptoms), json(benefits));
+            reply = planYears == null
+                    ? "{\"extracted_symptoms\": %s, \"standard_sbc_benefits\": %s}"
+                            .formatted(json(symptoms), json(benefits))
+                    : "{\"extracted_symptoms\": %s, \"standard_sbc_benefits\": %s, \"plan_years\": %s}"
+                            .formatted(json(symptoms), json(benefits), planYears);
         } else {
             optionsByKind.put("synthesis", prompt.getOptions());
             synthesisPrompts.add(text);
@@ -67,7 +97,7 @@ public class FakeChatModel implements ChatModel {
                     ? graphAnswerReply
                     : "ANSWER built from: " + text;
         }
-        return new ChatResponse(List.of(new Generation(new AssistantMessage(reply))));
+        return reply;
     }
 
     private static String json(List<String> values) {

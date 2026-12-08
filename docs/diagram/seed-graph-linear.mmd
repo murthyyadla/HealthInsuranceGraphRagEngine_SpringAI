@@ -1,0 +1,34 @@
+%% The nodes seed-graph writes (adapter/neo4j/Ontology.java), laid out left to right.
+flowchart LR
+    plan["<b>HealthPlan</b><br/>planId: PPO-Gold"]
+
+    pv25["<b>PlanVersion</b><br/>2025-01-01 → 2025-12-31"]
+    pv26["<b>PlanVersion</b><br/>2026-01-01 → 2026-12-31"]
+
+    r25["<b>CoverageRule</b><br/>service: MRI<br/>copay: $150<br/>priorAuth: false"]
+    r26["<b>CoverageRule</b><br/>service: MRI<br/>coinsurance: 20%<br/>priorAuth: true"]
+
+    p002["<b>FHIR_Procedure</b><br/>P002 · CPT 73721<br/>Knee MRI Scan"]
+    c001["<b>FHIR_Condition</b><br/>C001 · ICD-10 M23.22<br/>Lateral Meniscus Tear"]
+
+    plan -- "HAS_VERSION<br/>planYear 2025" --> pv25 -- HAS_RULE --> r25 -- APPLIES_TO --> p002
+    plan -- "HAS_VERSION<br/>planYear 2026" --> pv26 -- HAS_RULE --> r26 -- APPLIES_TO --> p002
+    c001 -- INDICATES_PROCEDURE --> p002
+
+    subgraph unlinked["Not connected (the coverage query can't reach these)"]
+        direction LR
+        p001["<b>FHIR_Procedure</b><br/>P001 · CPT 29881<br/>Arthroscopic Meniscectomy"]
+        c002["<b>FHIR_Condition</b><br/>C002 · ICD-10 M23.23<br/>Medial Meniscus Tear"]
+    end
+
+    classDef planC fill:#e8f0fe,stroke:#3b6fd8,color:#111
+    classDef versionC fill:#eef7ee,stroke:#3a8a3a,color:#111
+    classDef ruleC fill:#fff4e0,stroke:#c98a1b,color:#111
+    classDef procC fill:#f3e8fd,stroke:#8a4fd0,color:#111
+    classDef condC fill:#fde8ec,stroke:#c94a62,color:#111
+    class plan planC
+    class pv25,pv26 versionC
+    class r25,r26 ruleC
+    class p001,p002 procC
+    class c001,c002 condC
+    style unlinked fill:#fafafa,stroke:#999,stroke-dasharray:4 3
