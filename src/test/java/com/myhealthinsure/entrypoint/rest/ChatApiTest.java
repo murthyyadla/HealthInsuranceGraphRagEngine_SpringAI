@@ -259,6 +259,15 @@ class ChatApiTest {
     }
 
     @Test
+    void theClarifyingQuestionSuggestsAConditionTheGraphKnows() {
+        assertThat(ChatController.clarificationNotice(new com.myhealthinsure.domain.error.ClarificationNeededException(
+                        List.of("Knee MRI Scan"), List.of("Lateral Meniscus Tear", "Medial Meniscus Tear"))))
+                .isEqualTo("🩺 Which condition is the Knee MRI Scan for? Your health record doesn't show one "
+                        + "we have coverage rules for. Ask again naming it, for example: "
+                        + "\"Is a Knee MRI Scan covered for a Lateral Meniscus Tear?\"");
+    }
+
+    @Test
     void severalMissingPlanYearsAreNamedTogether() {
         assertThat(ChatController.planYearNotFoundNotice(
                         new com.myhealthinsure.domain.error.PlanYearNotFoundException(List.of(2028, 2029), 2027)))

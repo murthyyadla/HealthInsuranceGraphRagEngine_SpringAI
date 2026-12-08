@@ -4,9 +4,13 @@ import com.myhealthinsure.adapter.neo4j.Ontology.ClinicalKind;
 import com.myhealthinsure.adapter.neo4j.Ontology.ClinicalNode;
 import com.myhealthinsure.domain.model.ClinicalTerms;
 import com.myhealthinsure.domain.port.QuestionTermMatcher;
+import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -30,6 +34,22 @@ public final class OntologyTermMatcher implements QuestionTermMatcher {
         }
         return new ClinicalTerms(
                 names(mentioned, ClinicalKind.CONDITION), names(mentioned, ClinicalKind.PROCEDURE), years(question));
+    }
+
+    @Override
+    public List<String> conditionsCoded(Collection<String> icd10Codes) {
+        Set<String> codes = icd10Codes.stream()
+                .map(code -> code.strip().toUpperCase(Locale.ROOT))
+                .collect(Collectors.toSet());
+        return Ontology.CLINICAL_NODES.stream()
+                .filter(n -> n.kind() == ClinicalKind.CONDITION && codes.contains(n.code()))
+                .map(ClinicalNode::displayName)
+                .toList();
+    }
+
+    @Override
+    public List<String> knownConditions() {
+        return names(Ontology.CLINICAL_NODES, ClinicalKind.CONDITION);
     }
 
     private static List<String> names(List<ClinicalNode> nodes, ClinicalKind kind) {

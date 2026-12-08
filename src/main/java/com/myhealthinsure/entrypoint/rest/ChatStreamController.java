@@ -1,5 +1,6 @@
 package com.myhealthinsure.entrypoint.rest;
 
+import com.myhealthinsure.domain.error.ClarificationNeededException;
 import com.myhealthinsure.domain.error.EmptyQuestionException;
 import com.myhealthinsure.domain.error.PlanYearNotFoundException;
 import com.myhealthinsure.domain.model.AuthContext;
@@ -94,6 +95,8 @@ public class ChatStreamController {
             events.finish("answer", ChatResponse.from(answer));
         } catch (PlanYearNotFoundException e) {
             events.finish("notice", new ChatNotice(ChatController.planYearNotFoundNotice(e)));
+        } catch (ClarificationNeededException e) {
+            events.finish("notice", new ChatNotice(ChatController.clarificationNotice(e)));
         } catch (RuntimeException e) {
             log.atError().setCause(e).addKeyValue("member_id", auth.memberId()).log("Streamed answer failed");
             events.finish("error", new ErrorResponse(UNAVAILABLE));

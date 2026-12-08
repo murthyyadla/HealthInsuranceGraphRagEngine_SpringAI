@@ -7,6 +7,7 @@ import static org.bsc.langgraph4j.action.AsyncNodeAction.node_async;
 
 import com.myhealthinsure.domain.error.GraphUnavailableException;
 import com.myhealthinsure.domain.error.HandbookUnavailableException;
+import com.myhealthinsure.domain.error.MemberRecordUnavailableException;
 import com.myhealthinsure.domain.model.ClinicalTerms;
 import com.myhealthinsure.domain.model.GraphOutcome;
 import com.myhealthinsure.domain.model.RoutingPath;
@@ -14,10 +15,12 @@ import com.myhealthinsure.domain.port.AnswerTokens;
 import com.myhealthinsure.domain.port.CoverageLanguageModel;
 import com.myhealthinsure.domain.port.GraphStore;
 import com.myhealthinsure.domain.port.HandbookRetriever;
+import com.myhealthinsure.domain.port.MemberHealthRecord;
 import com.myhealthinsure.domain.port.PlanCalendar;
 import com.myhealthinsure.domain.port.QuestionTermMatcher;
 import java.time.Clock;
 import java.time.Year;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.bsc.langgraph4j.CompiledGraph;
@@ -27,7 +30,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * LangGraph4j flow: extract terms -> look coverage up in the graph -> answer, falling back to
+ * LangGraph4j flow: extract terms -> (the member's conditions from their health record, when the
+ * question names only a procedure) -> look coverage up in the graph -> answer, falling back to
  * handbook retrieval when the graph can't answer: no terms, no records, an outage, or records
  * that don't apply to what was asked. Nodes reach the outside world only through
  * the domain ports they are given.
@@ -43,6 +47,7 @@ public final class CoverageGraph {
     private final HandbookRetriever retriever;
     private final QuestionTermMatcher matcher;
     private final PlanCalendar calendar;
+    private final MemberHealthRecord memberRecord;
     private final Clock clock;
     /** Not in the state: LangGraph4j copies state by serializing it. */
     private final AnswerTokens tokens;
@@ -53,6 +58,7 @@ public final class CoverageGraph {
             HandbookRetriever retriever,
             QuestionTermMatcher matcher,
             PlanCalendar calendar,
+            MemberHealthRecord memberRecord,
             Clock clock,
             AnswerTokens tokens) {
         this.llm = llm;
@@ -60,6 +66,7 @@ public final class CoverageGraph {
         this.retriever = retriever;
         this.matcher = matcher;
         this.calendar = calendar;
+        this.memberRecord = memberRecord;
         this.clock = clock;
         this.tokens = tokens;
     }
@@ -68,6 +75,8 @@ public final class CoverageGraph {
      * @param matcher finds terms the graph knows without a model call; the model extracts terms
      *     only when it finds none
      * @param calendar knows each plan's latest plan year: questions about later years are rejected
+     * @param memberRecord supplies the member's conditions when the question names a procedure but
+     *     no condition; {@link MemberHealthRecord#NONE} skips that step
      * @param clock gives the latest plan year of a plan {@code calendar} doesn't know: the current
      *     calendar year
      * @param tokens receives the answer's text as it is written; {@link AnswerTokens#NONE} for a
@@ -79,13 +88,15 @@ public final class CoverageGraph {
             HandbookRetriever retriever,
             QuestionTermMatcher matcher,
             PlanCalendar calendar,
+            MemberHealthRecord memberRecord,
             Clock clock,
             AnswerTokens tokens) {
-        CoverageGraph nodes =
-                new CoverageGraph(llm, graphStore, retriever, matcher, calendar, clock, tokens);
+        CoverageGraph nodes = new CoverageGraph(
+                llm, graphStore, retriever, matcher, calendar, memberRecord, clock, tokens);
         try {
             return new StateGraph<>(CoverageState::new)
                     .addNode("extract", node_async(nodes::extract))
+                    .addNode("member_record", node_async(nodes::readMemberRecord))
                     .addNode("execute_neo4j", node_async(nodes::queryGraph))
                     .addNode("vector_fallback", node_async(nodes::retrieveHandbook))
                     .addNode("synthesize_graph", node_async(nodes::answerFromGraph))
@@ -96,7 +107,14 @@ public final class CoverageGraph {
                             edge_async(CoverageGraph::routeAfterExtract),
                             Map.of(
                                     "search", "execute_neo4j",
+                                    "member_record", "member_record",
                                     "plan_year_not_found", END))
+                    .addConditionalEdges(
+                            "member_record",
+                            edge_async(CoverageGraph::routeAfterMemberRecord),
+                            Map.of(
+                                    "search", "execute_neo4j",
+                                    "clarify", END))
                     .addConditionalEdges(
                             "execute_neo4j",
                             edge_async(CoverageGraph::routeAfterGraph),
@@ -147,9 +165,52 @@ public final class CoverageGraph {
                     CoverageState.REJECTED_PLAN_YEARS, missing,
                     CoverageState.LATEST_PLAN_YEAR, latestPlanYear);
         }
+        // Only procedures the graph knows (matched, not model-extracted) can be paired with the
+        // member's conditions: the graph has no rule for anything else.
+        boolean conditionNeeded = memberRecord != MemberHealthRecord.NONE
+                && source.equals("ontology")
+                && terms.symptoms().isEmpty()
+                && !terms.benefits().isEmpty();
         return Map.of(
                 CoverageState.EXTRACTED_ENTITIES, terms.all(),
-                CoverageState.PLAN_YEARS, terms.planYears());
+                CoverageState.PLAN_YEARS, terms.planYears(),
+                CoverageState.CONDITION_NEEDED, conditionNeeded,
+                CoverageState.PROCEDURES, terms.benefits());
+    }
+
+    /**
+     * The question names a procedure but not what it's for: the member's active conditions from
+     * their health record fill the gap. With none the graph knows, the member is asked; when the
+     * record can't be read, the search goes ahead with the question's terms, as without a record.
+     * Conditions are protected health information: only counts are logged.
+     */
+    private Map<String, Object> readMemberRecord(CoverageState state) {
+        List<String> codes;
+        try {
+            codes = memberRecord.activeConditionCodes(state.memberId());
+        } catch (MemberRecordUnavailableException e) {
+            log.atWarn().setCause(e).log("Member health record unavailable; searching without it");
+            return Map.of();
+        }
+        List<String> conditions = matcher.conditionsCoded(codes);
+        log.atInfo()
+                .addKeyValue("active_conditions", codes.size())
+                .addKeyValue("conditions_in_graph", conditions.size())
+                .log("Member health record read");
+        if (conditions.isEmpty()) {
+            return Map.of(
+                    CoverageState.CLARIFICATION_NEEDED, true,
+                    CoverageState.EXAMPLE_CONDITIONS, matcher.knownConditions());
+        }
+        List<String> terms = new ArrayList<>(state.extractedEntities());
+        terms.addAll(conditions);
+        return Map.of(
+                CoverageState.EXTRACTED_ENTITIES, List.copyOf(terms),
+                CoverageState.RECORD_CONDITIONS, conditions);
+    }
+
+    private static String routeAfterMemberRecord(CoverageState state) {
+        return state.clarificationNeeded() ? "clarify" : "search";
     }
 
     /**
@@ -163,7 +224,10 @@ public final class CoverageGraph {
     }
 
     private static String routeAfterExtract(CoverageState state) {
-        return state.rejectedPlanYears().isEmpty() ? "search" : "plan_year_not_found";
+        if (!state.rejectedPlanYears().isEmpty()) {
+            return "plan_year_not_found";
+        }
+        return state.conditionNeeded() ? "member_record" : "search";
     }
 
     private Map<String, Object> queryGraph(CoverageState state) {
@@ -202,9 +266,22 @@ public final class CoverageGraph {
     }
 
     private Map<String, Object> answerFromGraph(CoverageState state) {
-        return llm.answerFromGraph(state.userQuery(), state.graphResults(), tokens)
+        return llm.answerFromGraph(graphQuestion(state), state.graphResults(), tokens)
                 .map(response -> answered(response, RoutingPath.GRAPH))
                 .orElseGet(() -> Map.of(CoverageState.GRAPH_OUTCOME, GraphOutcome.NOT_APPLICABLE));
+    }
+
+    /**
+     * The question, plus the conditions taken from the member's record: the answer step uses a
+     * record only when its condition matches the question's, and the question named none.
+     */
+    static String graphQuestion(CoverageState state) {
+        if (state.recordConditions().isEmpty()) {
+            return state.userQuery();
+        }
+        return state.userQuery() + "\n\n(The member's health record lists this active condition, so the "
+                + "question is about it: " + String.join(", ", state.recordConditions())
+                + ". Say that the answer is for this condition from their record.)";
     }
 
     private Map<String, Object> answerFromHandbook(CoverageState state) {

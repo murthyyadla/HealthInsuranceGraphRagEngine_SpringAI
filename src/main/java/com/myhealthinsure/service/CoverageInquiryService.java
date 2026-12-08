@@ -1,5 +1,6 @@
 package com.myhealthinsure.service;
 
+import com.myhealthinsure.domain.error.ClarificationNeededException;
 import com.myhealthinsure.domain.error.PlanYearNotFoundException;
 import com.myhealthinsure.domain.model.AuthContext;
 import com.myhealthinsure.domain.model.CoverageAnswer;
@@ -8,6 +9,7 @@ import com.myhealthinsure.domain.port.AnswerTokens;
 import com.myhealthinsure.domain.port.CoverageLanguageModel;
 import com.myhealthinsure.domain.port.GraphStore;
 import com.myhealthinsure.domain.port.HandbookRetriever;
+import com.myhealthinsure.domain.port.MemberHealthRecord;
 import com.myhealthinsure.domain.port.PlanCalendar;
 import com.myhealthinsure.domain.port.QuestionTermMatcher;
 import java.time.Clock;
@@ -73,9 +75,27 @@ public final class CoverageInquiryService {
             QuestionTermMatcher matcher,
             PlanCalendar calendar,
             Clock clock) {
+        return build(llm, graphStore, retriever, matcher, calendar, MemberHealthRecord.NONE, clock);
+    }
+
+    /**
+     * As above, and a question that names a procedure but no condition is answered for the
+     * member's active conditions in {@code memberRecord}; when it has none the graph knows, the
+     * member is asked with {@link ClarificationNeededException}.
+     */
+    public static CoverageInquiryService build(
+            CoverageLanguageModel llm,
+            GraphStore graphStore,
+            HandbookRetriever retriever,
+            QuestionTermMatcher matcher,
+            PlanCalendar calendar,
+            MemberHealthRecord memberRecord,
+            Clock clock) {
         return new CoverageInquiryService(
-                CoverageGraph.build(llm, graphStore, retriever, matcher, calendar, clock, AnswerTokens.NONE),
-                tokens -> CoverageGraph.build(llm, graphStore, retriever, matcher, calendar, clock, tokens));
+                CoverageGraph.build(
+                        llm, graphStore, retriever, matcher, calendar, memberRecord, clock, AnswerTokens.NONE),
+                tokens -> CoverageGraph.build(
+                        llm, graphStore, retriever, matcher, calendar, memberRecord, clock, tokens));
     }
 
     /** The underlying LangGraph4j graph, e.g. for drawing it. */
@@ -83,7 +103,10 @@ public final class CoverageInquiryService {
         return flow;
     }
 
-    /** @throws PlanYearNotFoundException when the question asks about a plan year after the plan's latest */
+    /**
+     * @throws PlanYearNotFoundException when the question asks about a plan year after the plan's latest
+     * @throws ClarificationNeededException when the condition a named procedure is for is needed
+     */
     public CoverageAnswer answer(CoverageQuestion question, AuthContext auth) {
         return answer(question, auth, AnswerTokens.NONE);
     }
@@ -104,6 +127,10 @@ public final class CoverageInquiryService {
         CoverageState result = invoke(question, auth, tokens);
         if (!result.rejectedPlanYears().isEmpty()) {
             throw new PlanYearNotFoundException(result.rejectedPlanYears(), result.latestPlanYear());
+        }
+        if (result.clarificationNeeded()) {
+            log.atInfo().addKeyValue("member_id", auth.memberId()).log("Clarification requested");
+            throw new ClarificationNeededException(result.procedures(), result.exampleConditions());
         }
         CoverageAnswer answer = new CoverageAnswer(
                 auth,

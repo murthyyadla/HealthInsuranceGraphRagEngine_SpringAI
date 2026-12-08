@@ -8,7 +8,7 @@ import org.springframework.validation.annotation.Validated;
 /** Typed runtime configuration, bound once at startup from application.yaml and the environment. */
 @Validated
 @ConfigurationProperties(prefix = "app")
-public record AppProperties(Neo4j neo4j, Handbook handbook, Jwt jwt, Http http, Llm llm) {
+public record AppProperties(Neo4j neo4j, Handbook handbook, Jwt jwt, Http http, Llm llm, Fhir fhir) {
 
     /** Defaults match docker-compose; for host runs set NEO4J_URI=bolt://localhost:7687. */
     public record Neo4j(
@@ -44,6 +44,18 @@ public record AppProperties(Neo4j neo4j, Handbook handbook, Jwt jwt, Http http, 
             Duration jwksTimeout) {}
 
     public record Http(List<String> allowedOrigins) {}
+
+    /**
+     * The FHIR R4 server holding members' health records. A blank {@code baseUrl} turns the lookup
+     * off. A member is the {@code Patient} whose identifier, in {@code memberIdentifierSystem}, is
+     * their member_id.
+     */
+    public record Fhir(String baseUrl, String memberIdentifierSystem, Duration timeout) {
+
+        public boolean enabled() {
+            return baseUrl != null && !baseUrl.isBlank();
+        }
+    }
 
     /**
      * Options per LLM step: reasoning effort (minimal, low, medium, high) and, for answers,

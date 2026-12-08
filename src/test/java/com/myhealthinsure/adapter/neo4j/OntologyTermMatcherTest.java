@@ -3,6 +3,7 @@ package com.myhealthinsure.adapter.neo4j;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.myhealthinsure.domain.model.ClinicalTerms;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class OntologyTermMatcherTest {
@@ -44,5 +45,14 @@ class OntologyTermMatcherTest {
     void codesAndAmountsAreNotPlanYears() {
         assertThat(OntologyTermMatcher.years("CPT 73721 MRI, $2025 or 2,025 dollars")).isEmpty();
         assertThat(OntologyTermMatcher.years("MRI in 2025, and 2026")).containsExactly(2025, 2026);
+    }
+
+    @Test
+    void conditionsAreFoundByTheirIcd10CodeIgnoringCaseAndSpaces() {
+        var matcher = new OntologyTermMatcher();
+
+        assertThat(matcher.conditionsCoded(List.of(" m23.22 ", "E11.9"))).containsExactly("Lateral Meniscus Tear");
+        assertThat(matcher.conditionsCoded(List.of("E11.9"))).isEmpty();
+        assertThat(matcher.knownConditions()).contains("Lateral Meniscus Tear", "Medial Meniscus Tear");
     }
 }

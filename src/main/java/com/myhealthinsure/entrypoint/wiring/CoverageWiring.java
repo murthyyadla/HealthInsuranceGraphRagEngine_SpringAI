@@ -1,5 +1,6 @@
 package com.myhealthinsure.entrypoint.wiring;
 
+import com.myhealthinsure.adapter.fhir.FhirMemberHealthRecord;
 import com.myhealthinsure.adapter.llm.SpringAiCoverageLanguageModel;
 import com.myhealthinsure.adapter.neo4j.Neo4jDrivers;
 import com.myhealthinsure.adapter.neo4j.Neo4jGraphStore;
@@ -12,6 +13,7 @@ import com.myhealthinsure.config.AppProperties;
 import com.myhealthinsure.domain.port.CoverageLanguageModel;
 import com.myhealthinsure.domain.port.GraphStore;
 import com.myhealthinsure.domain.port.HandbookRetriever;
+import com.myhealthinsure.domain.port.MemberHealthRecord;
 import com.myhealthinsure.service.CoverageInquiryService;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.embedding.EmbeddingModel;
@@ -121,10 +123,30 @@ public class CoverageWiring {
         return value == null || value.isBlank() ? null : value.strip();
     }
 
+    /** The member's health record on FHIR, or {@link MemberHealthRecord#NONE} when unconfigured. */
+    @Bean
+    @ConditionalOnMissingBean(MemberHealthRecord.class)
+    MemberHealthRecord memberHealthRecord(AppProperties properties) {
+        AppProperties.Fhir fhir = properties.fhir();
+        if (fhir == null || !fhir.enabled()) {
+            return MemberHealthRecord.NONE;
+        }
+        return new FhirMemberHealthRecord(fhir.baseUrl(), fhir.memberIdentifierSystem(), fhir.timeout());
+    }
+
     @Bean
     CoverageInquiryService coverageInquiryService(
-            CoverageLanguageModel llm, GraphStore graphStore, HandbookRetriever retriever) {
+            CoverageLanguageModel llm,
+            GraphStore graphStore,
+            HandbookRetriever retriever,
+            MemberHealthRecord memberRecord) {
         return CoverageInquiryService.build(
-                llm, graphStore, retriever, new OntologyTermMatcher(), new OntologyPlanCalendar(), CLOCK);
+                llm,
+                graphStore,
+                retriever,
+                new OntologyTermMatcher(),
+                new OntologyPlanCalendar(),
+                memberRecord,
+                CLOCK);
     }
 }

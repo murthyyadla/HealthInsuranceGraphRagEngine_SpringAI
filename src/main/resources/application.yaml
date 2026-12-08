@@ -59,6 +59,13 @@ app:
     extract-reasoning-effort: ${LLM_EXTRACT_REASONING_EFFORT:low}
     # A streamed answer (POST /api/v1/chat/stream) fails if no new text arrives for this long.
     stream-timeout: ${LLM_TIMEOUT:60s}
+  fhir:
+    # FHIR R4 server with members' health records, read when a question names a procedure but no
+    # condition. Blank = off. For development: https://hapi.fhir.org/baseR4 (public: synthetic data
+    # only; scripts/fhir-seed-test-patient.sh creates the test member).
+    base-url: ${FHIR_BASE_URL:}
+    member-identifier-system: ${FHIR_MEMBER_IDENTIFIER_SYSTEM:urn:myhealthinsure:member}
+    timeout: ${FHIR_TIMEOUT:5s}
   http:
     allowed-origins: ${ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:3000,http://localhost:8000,http://127.0.0.1:8000}
 

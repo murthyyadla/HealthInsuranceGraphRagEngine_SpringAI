@@ -103,6 +103,28 @@ All settings live in `src/main/resources/application.yaml` and use the Python en
 environment variable names (`NEO4J_URI`, `OPENAI_API_KEY`, `JWT_JWKS_URL`, ...). Every outbound
 call has a timeout: Neo4j connect 3 s / query 5 s, OpenAI 60 s, Chroma 10 s, JWKS 5 s.
 
+## Member health record (FHIR)
+
+When a question names a procedure but no condition ("Do I need prior authorization for an MRI?"),
+the `member_record` step reads the member's active conditions from a FHIR R4 server and maps their
+ICD-10 codes to the graph's conditions (M23.22 → Lateral Meniscus Tear):
+
+- **A condition matches:** the graph answers for it, and the answer says it came from the record.
+- **None matches** (or the member has no record): the member is asked which condition they mean,
+  as a `final_response` notice, without searching.
+- **The server is unreachable or slow** (`FHIR_TIMEOUT`, default 5s): the search goes ahead with
+  the question's own terms, as without FHIR.
+
+A member is the `Patient` whose identifier is `urn:myhealthinsure:member|<member_id>`. Only ICD-10
+codes are read, and they are never logged (only counts). The record is off unless `FHIR_BASE_URL`
+is set. For development, use the public HAPI test server, which holds **synthetic data only**: it
+is world-readable and wiped from time to time.
+
+```bash
+scripts/fhir-seed-test-patient.sh        # test member M-1001 with an active M23.22 condition; safe to re-run
+FHIR_BASE_URL=https://hapi.fhir.org/baseR4 docker compose up -d --build api
+```
+
 ## Layout (dependencies point inward)
 
 ```

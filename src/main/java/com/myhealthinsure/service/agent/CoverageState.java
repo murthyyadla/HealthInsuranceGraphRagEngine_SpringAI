@@ -19,6 +19,11 @@ public final class CoverageState extends AgentState {
     static final String PLAN_YEARS = "plan_years";
     static final String REJECTED_PLAN_YEARS = "rejected_plan_years";
     static final String LATEST_PLAN_YEAR = "latest_plan_year";
+    static final String CONDITION_NEEDED = "condition_needed";
+    static final String PROCEDURES = "procedures";
+    static final String RECORD_CONDITIONS = "record_conditions";
+    static final String CLARIFICATION_NEEDED = "clarification_needed";
+    static final String EXAMPLE_CONDITIONS = "example_conditions";
     static final String EXECUTED_CYPHER = "executed_cypher";
     static final String GRAPH_RESULTS = "graph_results";
     static final String GRAPH_OUTCOME = "graph_outcome";
@@ -38,6 +43,11 @@ public final class CoverageState extends AgentState {
         state.put(EXTRACTED_ENTITIES, List.of());
         state.put(PLAN_YEARS, List.of());
         state.put(REJECTED_PLAN_YEARS, List.of());
+        state.put(CONDITION_NEEDED, false);
+        state.put(PROCEDURES, List.of());
+        state.put(RECORD_CONDITIONS, List.of());
+        state.put(CLARIFICATION_NEEDED, false);
+        state.put(EXAMPLE_CONDITIONS, List.of());
         state.put(EXECUTED_CYPHER, "");
         state.put(GRAPH_RESULTS, List.of());
         state.put(GRAPH_OUTCOME, GraphOutcome.EMPTY);
@@ -75,6 +85,31 @@ public final class CoverageState extends AgentState {
     /** The plan's latest plan year, set when the flow stopped for {@link #rejectedPlanYears}. */
     public int latestPlanYear() {
         return this.<Integer>value(LATEST_PLAN_YEAR).orElse(0);
+    }
+
+    /** The question names a procedure the graph knows but no condition. */
+    public boolean conditionNeeded() {
+        return this.<Boolean>value(CONDITION_NEEDED).orElse(false);
+    }
+
+    /** The procedures the question named, when {@link #conditionNeeded}. */
+    public List<String> procedures() {
+        return this.<List<String>>value(PROCEDURES).orElse(List.of());
+    }
+
+    /** Conditions taken from the member's health record because the question named none. */
+    public List<String> recordConditions() {
+        return this.<List<String>>value(RECORD_CONDITIONS).orElse(List.of());
+    }
+
+    /** The flow stopped to ask which condition the procedure is for. */
+    public boolean clarificationNeeded() {
+        return this.<Boolean>value(CLARIFICATION_NEEDED).orElse(false);
+    }
+
+    /** Conditions the graph knows, to suggest when {@link #clarificationNeeded}. */
+    public List<String> exampleConditions() {
+        return this.<List<String>>value(EXAMPLE_CONDITIONS).orElse(List.of());
     }
 
     /** The graph query that ran, or "" when the graph was not queried. */
