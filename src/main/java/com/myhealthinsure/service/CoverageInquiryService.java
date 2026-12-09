@@ -15,6 +15,7 @@ import com.myhealthinsure.domain.model.MemberPrompt;
 import com.myhealthinsure.domain.model.PausedConversation;
 import com.myhealthinsure.domain.model.RoutingPath;
 import com.myhealthinsure.domain.port.AnswerAuditLog;
+import com.myhealthinsure.domain.port.FlowTracer;
 import com.myhealthinsure.domain.port.AnswerTokens;
 import com.myhealthinsure.domain.port.CoverageLanguageModel;
 import com.myhealthinsure.domain.port.GraphStore;
@@ -60,6 +61,9 @@ public final class CoverageInquiryService {
     /** The paused flows' state and who they wait for. Shared by every compiled flow. */
     private final ConversationStore conversations;
     private final AnswerAuditLog audit;
+
+    /** What a run that paused for the member's reply is recorded as having said. */
+    static final String PAUSED = "(paused for the member's reply)";
 
     /**
      * The threads flow steps run on. The caller waits for its run to finish, so the pool grows
@@ -216,7 +220,7 @@ public final class CoverageInquiryService {
             input = GraphInput.args(CoverageState.initial(question.text(), auth));
         }
 
-        CoverageState result = invoke(run, input, threadId);
+        CoverageState result = invoke(run, input, new FlowTracer.Run(threadId, auth.memberId(), question.text()));
         if (!result.rejectedPlanYears().isEmpty()) {
             throw new PlanYearNotFoundException(result.rejectedPlanYears(), result.latestPlanYear());
         }
@@ -301,14 +305,18 @@ public final class CoverageInquiryService {
     }
 
     /** Runs the flow; when it pauses, records the wait and asks the member. */
-    private CoverageState invoke(CompiledGraph<CoverageState> run, GraphInput input, String threadId) {
+    private CoverageState invoke(CompiledGraph<CoverageState> run, GraphInput input, FlowTracer.Run traced) {
+        String threadId = traced.conversationId();
         RunnableConfig config = RunnableConfig.builder()
                 .threadId(threadId)
                 .emitterExecutor(ports.tracer().propagating(FLOW_THREADS))
                 .build();
         Optional<CoverageState> finished;
         try {
-            finished = run.invoke(input, config);
+            finished = ports.tracer().run(
+                    traced,
+                    () -> run.invoke(input, config),
+                    result -> result.map(CoverageState::finalResponse).orElse(PAUSED));
         } catch (RuntimeException e) {
             release(threadId);
             throw rootRuntimeCause(e);

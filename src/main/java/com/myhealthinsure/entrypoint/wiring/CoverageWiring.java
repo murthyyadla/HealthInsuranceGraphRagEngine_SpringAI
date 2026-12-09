@@ -211,6 +211,12 @@ public class CoverageWiring {
         return tracer.currentSpan().context().traceId();
     }
 
+    /** Whether member text goes to Langfuse: only when Langfuse is on and capture is asked for. */
+    static boolean captureContent(AppProperties properties) {
+        AppProperties.Langfuse langfuse = properties.langfuse();
+        return langfuse != null && langfuse.enabled() && langfuse.captureContent();
+    }
+
     private static ObservationRegistry observations(ObjectProvider<ObservationRegistry> observations) {
         return observations.getIfAvailable(() -> ObservationRegistry.NOOP);
     }
@@ -223,7 +229,8 @@ public class CoverageWiring {
             MemberHealthRecord memberRecord,
             ConversationStore conversations,
             AnswerAuditLog audit,
-            ObjectProvider<ObservationRegistry> observations) {
+            ObjectProvider<ObservationRegistry> observations,
+            AppProperties properties) {
         FlowPorts ports = new FlowPorts(
                 llm,
                 graphStore,
@@ -232,7 +239,7 @@ public class CoverageWiring {
                 new OntologyPlanCalendar(),
                 memberRecord,
                 CLOCK,
-                new MicrometerFlowTracer(observations(observations)));
+                new MicrometerFlowTracer(observations(observations), captureContent(properties)));
         return CoverageInquiryService.build(ports, conversations, audit);
     }
 }

@@ -172,6 +172,31 @@ docker compose exec postgres psql -U myhealthinsure -d myhealthinsure \
 | `MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT` | unset: spans are recorded but not sent (Compose: `http://jaeger:4318/v1/traces`) |
 | `TRACING_SAMPLING_PROBABILITY` | `1.0` (every request); lower it under real traffic |
 
+## LLM observability (Langfuse)
+
+Docker Compose runs Langfuse at http://localhost:3001: log in as `admin@myhealthinsure.local` /
+`langfuse-local-admin` and open the **Coverage engine** project. The API sends every trace there
+as well as to Jaeger:
+
+- Each flow run is a `coverage inquiry` agent observation; each OpenAI call is a generation with
+  its model, tokens and cost.
+- A run's session is its conversation id, so a question that paused for the member and the reply
+  that resumed it are grouped under **Sessions**.
+- With `LANGFUSE_CAPTURE_CONTENT=true` (Compose's default, for local testing with synthetic
+  members), runs also carry the member id, the member's message and the reply, and generations
+  carry their prompt and answer. That is health information: only Langfuse receives it, and it is
+  removed from what goes to Jaeger. The setting is off by default outside Compose.
+
+| Setting | Default |
+| --- | --- |
+| `LANGFUSE_OTLP_ENDPOINT` | unset: off (Compose: `http://langfuse-web:3000/api/public/otel/v1/traces`) |
+| `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` | the project's keys (Compose creates `pk-lf-myhealthinsure-local` / `sk-lf-myhealthinsure-local`) |
+| `LANGFUSE_CAPTURE_CONTENT` | `false` (Compose: `true`) |
+| `LANGFUSE_TIMEOUT` | `5s` per export |
+
+The keys, passwords and secrets in Compose are local development defaults; override them (for
+example in `.env`) anywhere else.
+
 ## Layout (dependencies point inward)
 
 ```

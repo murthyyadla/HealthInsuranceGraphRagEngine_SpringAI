@@ -43,6 +43,14 @@ class TraceabilityTest {
     /** Records the steps it ran. */
     static final class RecordingTracer implements FlowTracer {
         final List<String> steps = new ArrayList<>();
+        final List<String> runs = new ArrayList<>();
+
+        @Override
+        public <T> T run(Run run, Supplier<T> work, java.util.function.Function<? super T, String> output) {
+            T result = work.get();
+            runs.add(run.conversationId() + "|" + run.memberId() + "|" + run.message() + " -> " + output.apply(result));
+            return result;
+        }
 
         @Override
         public <T> T step(String name, Supplier<T> work) {
@@ -185,6 +193,11 @@ class TraceabilityTest {
         });
         assertThat(tracer.steps).containsExactly(
                 "extract", "member_record", "confirm_condition", "execute_neo4j", "synthesize_graph");
+        String id = prompt.conversationId();
+        assertThat(tracer.runs).as("both runs under the conversation, each with the member's message and its outcome")
+                .containsExactly(
+                        id + "|M-1001|Do I need prior authorization for an MRI? -> " + CoverageInquiryService.PAUSED,
+                        id + "|M-1001|yes -> " + audited.get(0).answer());
     }
 
     @Test

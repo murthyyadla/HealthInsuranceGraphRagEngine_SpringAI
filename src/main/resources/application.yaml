@@ -66,6 +66,16 @@ app:
     base-url: ${FHIR_BASE_URL:}
     member-identifier-system: ${FHIR_MEMBER_IDENTIFIER_SYSTEM:urn:myhealthinsure:member}
     timeout: ${FHIR_TIMEOUT:5s}
+  langfuse:
+    # LLM observability. Blank = off. docker-compose sets its local Langfuse:
+    # http://langfuse-web:3000/api/public/otel/v1/traces (UI: http://localhost:3001).
+    otlp-endpoint: ${LANGFUSE_OTLP_ENDPOINT:}
+    public-key: ${LANGFUSE_PUBLIC_KEY:}
+    secret-key: ${LANGFUSE_SECRET_KEY:}
+    # Also send member ids, questions, prompts and answers (health information) to Langfuse.
+    # Off unless asked for; docker-compose turns it on for local testing with synthetic members.
+    capture-content: ${LANGFUSE_CAPTURE_CONTENT:false}
+    timeout: ${LANGFUSE_TIMEOUT:5s}
   conversations:
     # Flows paused for a member's reply (LangGraph4j checkpoints). Blank = in memory, lost on
     # restart. docker-compose sets jdbc:postgresql://postgres:5432/myhealthinsure.

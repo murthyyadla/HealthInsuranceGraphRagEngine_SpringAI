@@ -81,4 +81,55 @@ class MicrometerFlowTracerTest {
 
         assertThat(parent.get()).isEqualTo("http.server.requests");
     }
+
+    final List<Observation.Context> runs = new ArrayList<>();
+
+    {
+        registry.observationConfig().observationHandler(new ObservationHandler<>() {
+            @Override
+            public boolean supportsContext(Observation.Context context) {
+                return MicrometerFlowTracer.RUN.equals(context.getName());
+            }
+
+            @Override
+            public void onStop(Observation.Context context) {
+                runs.add(context);
+            }
+        });
+    }
+
+    static String value(Observation.Context context, String key) {
+        var kv = context.getHighCardinalityKeyValue(key);
+        return kv == null ? null : kv.getValue();
+    }
+
+    @Test
+    void aRunIsTheConversationsSessionWithoutTheMembersTextByDefault() {
+        String result = new MicrometerFlowTracer(registry)
+                .run(new com.myhealthinsure.domain.port.FlowTracer.Run("conv-1", "M-1001", "MRI for my tear?"),
+                        () -> "state", state -> "Yes, covered");
+
+        assertThat(result).isEqualTo("state");
+        assertThat(runs).singleElement().satisfies(run -> {
+            assertThat(value(run, LangfuseAttributes.SESSION_ID)).isEqualTo("conv-1");
+            assertThat(value(run, LangfuseAttributes.TRACE_NAME)).isEqualTo("coverage inquiry");
+            assertThat(run.getLowCardinalityKeyValue(LangfuseAttributes.OBSERVATION_TYPE).getValue()).isEqualTo("agent");
+            assertThat(value(run, LangfuseAttributes.USER_ID)).isNull();
+            assertThat(value(run, LangfuseAttributes.INPUT)).isNull();
+            assertThat(value(run, LangfuseAttributes.OUTPUT)).isNull();
+        });
+    }
+
+    @Test
+    void withCaptureARunCarriesTheMemberTheirMessageAndTheReply() {
+        new MicrometerFlowTracer(registry, true)
+                .run(new com.myhealthinsure.domain.port.FlowTracer.Run("conv-1", "M-1001", "MRI for my tear?"),
+                        () -> "state", state -> "Yes, covered");
+
+        assertThat(runs).singleElement().satisfies(run -> {
+            assertThat(value(run, LangfuseAttributes.USER_ID)).isEqualTo("M-1001");
+            assertThat(value(run, LangfuseAttributes.INPUT)).isEqualTo("MRI for my tear?");
+            assertThat(value(run, LangfuseAttributes.OUTPUT)).isEqualTo("Yes, covered");
+        });
+    }
 }

@@ -38,6 +38,65 @@ class ApplicationContextTest {
         }
     }
 
+    static final String[] BASE = {
+        "--server.port=0",
+        "--spring.ai.openai.api-key=test-key",
+        "--app.jwt.jwks-url=http://127.0.0.1:1/jwks.json",
+        "--app.neo4j.uri=bolt://127.0.0.1:1",
+        "--app.handbook.chroma-url=http://127.0.0.1:1",
+        "--management.opentelemetry.tracing.export.otlp.endpoint=http://127.0.0.1:1/v1/traces"
+    };
+
+    static String[] with(String... more) {
+        String[] args = java.util.Arrays.copyOf(BASE, BASE.length + more.length);
+        System.arraycopy(more, 0, args, BASE.length, more.length);
+        return args;
+    }
+
+    static java.util.List<Class<?>> exporters(ConfigurableApplicationContext context) {
+        return context.getBeansOfType(io.opentelemetry.sdk.trace.export.SpanExporter.class).values().stream()
+                .<Class<?>>map(Object::getClass)
+                .toList();
+    }
+
+    @Test
+    void withLangfuseAndContentCaptureOnlyLangfuseGetsTheContent() {
+        try (ConfigurableApplicationContext context = start(with(
+                "--app.langfuse.otlp-endpoint=http://127.0.0.1:1/api/public/otel/v1/traces",
+                "--app.langfuse.public-key=pk", "--app.langfuse.secret-key=sk",
+                "--app.langfuse.capture-content=true"))) {
+            assertThat(exporters(context)).containsExactlyInAnyOrder(
+                    com.myhealthinsure.adapter.observability.LangfuseSpanExporter.class,
+                    com.myhealthinsure.adapter.observability.ContentRedactingSpanExporter.class);
+            assertThat(context.getBeansOfType(
+                    com.myhealthinsure.adapter.observability.ChatContentObservationFilter.class)).hasSize(1);
+        }
+    }
+
+    @Test
+    void withLangfuseButNoCaptureNoContentIsRecorded() {
+        try (ConfigurableApplicationContext context = start(with(
+                "--app.langfuse.otlp-endpoint=http://127.0.0.1:1/api/public/otel/v1/traces",
+                "--app.langfuse.public-key=pk", "--app.langfuse.secret-key=sk"))) {
+            assertThat(exporters(context))
+                    .contains(com.myhealthinsure.adapter.observability.LangfuseSpanExporter.class)
+                    .doesNotContain(com.myhealthinsure.adapter.observability.ContentRedactingSpanExporter.class);
+            assertThat(context.getBeansOfType(
+                    com.myhealthinsure.adapter.observability.ChatContentObservationFilter.class)).isEmpty();
+        }
+    }
+
+    @Test
+    void withoutLangfuseOnlyBootsExporterRuns() {
+        try (ConfigurableApplicationContext context = start(with("--app.langfuse.capture-content=true"))) {
+            assertThat(exporters(context)).hasSize(1)
+                    .doesNotContain(com.myhealthinsure.adapter.observability.LangfuseSpanExporter.class,
+                            com.myhealthinsure.adapter.observability.ContentRedactingSpanExporter.class);
+            assertThat(context.getBeansOfType(
+                    com.myhealthinsure.adapter.observability.ChatContentObservationFilter.class)).isEmpty();
+        }
+    }
+
     @Test
     void refusesToStartWithoutAJwksUrl() {
         assertThatThrownBy(() -> start("--server.port=0", "--spring.ai.openai.api-key=test-key").close())
