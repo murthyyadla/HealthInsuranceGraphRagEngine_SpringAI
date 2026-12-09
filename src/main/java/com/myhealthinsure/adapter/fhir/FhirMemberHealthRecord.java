@@ -2,6 +2,7 @@ package com.myhealthinsure.adapter.fhir;
 
 import com.myhealthinsure.domain.error.MemberRecordUnavailableException;
 import com.myhealthinsure.domain.port.MemberHealthRecord;
+import io.micrometer.observation.ObservationRegistry;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -44,6 +45,12 @@ public final class FhirMemberHealthRecord implements MemberHealthRecord {
     private final JsonMapper json = JsonMapper.builder().build();
 
     public FhirMemberHealthRecord(String baseUrl, String identifierSystem, Duration timeout) {
+        this(baseUrl, identifierSystem, timeout, ObservationRegistry.NOOP);
+    }
+
+    /** @param observations traces each FHIR request (method, URL template, status) */
+    public FhirMemberHealthRecord(
+            String baseUrl, String identifierSystem, Duration timeout, ObservationRegistry observations) {
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(timeout);
         requestFactory.setReadTimeout(timeout);
@@ -54,6 +61,7 @@ public final class FhirMemberHealthRecord implements MemberHealthRecord {
                 .requestFactory(requestFactory)
                 .uriBuilderFactory(uris)
                 .defaultHeader("Accept", "application/fhir+json")
+                .observationRegistry(observations)
                 .build();
         this.identifierSystem = identifierSystem;
     }

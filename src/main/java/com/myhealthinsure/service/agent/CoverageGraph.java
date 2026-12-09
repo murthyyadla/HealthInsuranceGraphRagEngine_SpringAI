@@ -13,6 +13,7 @@ import com.myhealthinsure.domain.model.GraphOutcome;
 import com.myhealthinsure.domain.model.RoutingPath;
 import com.myhealthinsure.domain.port.AnswerTokens;
 import com.myhealthinsure.domain.port.CoverageLanguageModel;
+import com.myhealthinsure.domain.port.FlowTracer;
 import com.myhealthinsure.domain.port.GraphStore;
 import com.myhealthinsure.domain.port.HandbookRetriever;
 import com.myhealthinsure.domain.port.MemberHealthRecord;
@@ -24,10 +25,12 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import org.bsc.langgraph4j.CompileConfig;
 import org.bsc.langgraph4j.CompiledGraph;
 import org.bsc.langgraph4j.GraphStateException;
 import org.bsc.langgraph4j.StateGraph;
+import org.bsc.langgraph4j.action.NodeAction;
 import org.bsc.langgraph4j.checkpoint.BaseCheckpointSaver;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -57,6 +60,7 @@ public final class CoverageGraph {
     private final PlanCalendar calendar;
     private final MemberHealthRecord memberRecord;
     private final Clock clock;
+    private final FlowTracer tracer;
     /** Not in the state: LangGraph4j copies state by serializing it. */
     private final AnswerTokens tokens;
 
@@ -68,6 +72,7 @@ public final class CoverageGraph {
         this.calendar = ports.calendar();
         this.memberRecord = ports.memberRecord();
         this.clock = ports.clock();
+        this.tracer = ports.tracer();
         this.tokens = tokens;
     }
 
@@ -82,14 +87,14 @@ public final class CoverageGraph {
         CoverageGraph nodes = new CoverageGraph(ports, tokens);
         try {
             return new StateGraph<>(CoverageState::new)
-                    .addNode("extract", node_async(nodes::extract))
-                    .addNode("member_record", node_async(nodes::readMemberRecord))
-                    .addNode(CONFIRM_CONDITION, node_async(nodes::confirmCondition))
-                    .addNode(ASK_CONDITION, node_async(nodes::askCondition))
-                    .addNode("execute_neo4j", node_async(nodes::queryGraph))
-                    .addNode("vector_fallback", node_async(nodes::retrieveHandbook))
-                    .addNode("synthesize_graph", node_async(nodes::answerFromGraph))
-                    .addNode("synthesize_vector", node_async(nodes::answerFromHandbook))
+                    .addNode("extract", node_async(nodes.traced("extract", nodes::extract)))
+                    .addNode("member_record", node_async(nodes.traced("member_record", nodes::readMemberRecord)))
+                    .addNode(CONFIRM_CONDITION, node_async(nodes.traced(CONFIRM_CONDITION, nodes::confirmCondition)))
+                    .addNode(ASK_CONDITION, node_async(nodes.traced(ASK_CONDITION, nodes::askCondition)))
+                    .addNode("execute_neo4j", node_async(nodes.traced("execute_neo4j", nodes::queryGraph)))
+                    .addNode("vector_fallback", node_async(nodes.traced("vector_fallback", nodes::retrieveHandbook)))
+                    .addNode("synthesize_graph", node_async(nodes.traced("synthesize_graph", nodes::answerFromGraph)))
+                    .addNode("synthesize_vector", node_async(nodes.traced("synthesize_vector", nodes::answerFromHandbook)))
                     .addEdge(START, "extract")
                     .addConditionalEdges(
                             "extract",
@@ -134,6 +139,11 @@ public final class CoverageGraph {
         } catch (GraphStateException e) {
             throw new IllegalStateException("Coverage graph definition is invalid", e);
         }
+    }
+
+    /** {@code node}, recorded by the tracer as the flow step {@code name}. */
+    private NodeAction<CoverageState> traced(String name, Function<CoverageState, Map<String, Object>> node) {
+        return state -> tracer.step(name, () -> node.apply(state));
     }
 
     /**

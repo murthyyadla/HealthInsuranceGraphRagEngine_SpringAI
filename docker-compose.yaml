@@ -44,6 +44,13 @@ services:
       timeout: 3s
       retries: 20
 
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    container_name: myhealthinsure_jaeger_container
+    ports:
+      - "16686:16686"   # tracing UI
+      - "4318:4318"     # OTLP/HTTP
+
   api:
     build: .
     container_name: myhealthinsure_spring_container
@@ -68,6 +75,8 @@ services:
       - CONVERSATIONS_JDBC_URL=${CONVERSATIONS_JDBC_URL:-jdbc:postgresql://postgres:5432/myhealthinsure}
       - POSTGRES_USER=${POSTGRES_USER:-myhealthinsure}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-myhealthinsure}
+      # Traces to Jaeger (UI: http://localhost:16686).
+      - MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT=${TRACING_OTLP_ENDPOINT:-http://jaeger:4318/v1/traces}
     volumes:
       - ../HealthInsurenceGraphRagEngine/data:/app/data:ro
     depends_on:
@@ -77,6 +86,8 @@ services:
         condition: service_started
       postgres:
         condition: service_healthy
+      jaeger:
+        condition: service_started
 
   react-ui:
     build: ../HealthInsurenceGraphRagEngine/frontend

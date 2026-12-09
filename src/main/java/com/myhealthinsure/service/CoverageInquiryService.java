@@ -1,13 +1,20 @@
 package com.myhealthinsure.service;
 
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.atomic.AtomicInteger;
 import com.myhealthinsure.domain.error.MemberInputNeededException;
 import com.myhealthinsure.domain.error.PlanYearNotFoundException;
+import com.myhealthinsure.domain.model.AnswerAuditEntry;
 import com.myhealthinsure.domain.model.AuthContext;
 import com.myhealthinsure.domain.model.ClinicalTerms;
 import com.myhealthinsure.domain.model.CoverageAnswer;
 import com.myhealthinsure.domain.model.CoverageQuestion;
 import com.myhealthinsure.domain.model.MemberPrompt;
 import com.myhealthinsure.domain.model.PausedConversation;
+import com.myhealthinsure.domain.model.RoutingPath;
+import com.myhealthinsure.domain.port.AnswerAuditLog;
 import com.myhealthinsure.domain.port.AnswerTokens;
 import com.myhealthinsure.domain.port.CoverageLanguageModel;
 import com.myhealthinsure.domain.port.GraphStore;
@@ -52,12 +59,30 @@ public final class CoverageInquiryService {
     private final FlowPorts ports;
     /** The paused flows' state and who they wait for. Shared by every compiled flow. */
     private final ConversationStore conversations;
+    private final AnswerAuditLog audit;
+
+    /**
+     * The threads flow steps run on. The caller waits for its run to finish, so the pool grows
+     * only with the runs in progress; idle threads end after a minute. Daemon threads: they never
+     * hold the process open.
+     */
+    private static final ExecutorService FLOW_THREADS = Executors.newCachedThreadPool(new ThreadFactory() {
+        private final AtomicInteger next = new AtomicInteger();
+
+        @Override
+        public Thread newThread(Runnable task) {
+            Thread thread = new Thread(task, "coverage-flow-" + next.incrementAndGet());
+            thread.setDaemon(true);
+            return thread;
+        }
+    });
     private final AtomicReference<Instant> lastSweep = new AtomicReference<>(Instant.MIN);
     private final CompiledGraph<CoverageState> flow;
 
-    private CoverageInquiryService(FlowPorts ports, ConversationStore conversations) {
+    private CoverageInquiryService(FlowPorts ports, ConversationStore conversations, AnswerAuditLog audit) {
         this.ports = ports;
         this.conversations = conversations;
+        this.audit = audit;
         this.flow = CoverageGraph.build(ports, conversations.checkpoints(), AnswerTokens.NONE);
     }
 
@@ -121,8 +146,15 @@ public final class CoverageInquiryService {
             MemberHealthRecord memberRecord,
             Clock clock,
             ConversationStore conversations) {
-        return new CoverageInquiryService(
-                new FlowPorts(llm, graphStore, retriever, matcher, calendar, memberRecord, clock), conversations);
+        return build(
+                new FlowPorts(llm, graphStore, retriever, matcher, calendar, memberRecord, clock),
+                conversations,
+                AnswerAuditLog.NONE);
+    }
+
+    /** From its ports, keeping paused flows in {@code conversations} and every answer in {@code audit}. */
+    public static CoverageInquiryService build(FlowPorts ports, ConversationStore conversations, AnswerAuditLog audit) {
+        return new CoverageInquiryService(ports, conversations, audit);
     }
 
     /** The underlying LangGraph4j graph, e.g. for drawing it. */
@@ -197,6 +229,7 @@ public final class CoverageInquiryService {
                         .orElseThrow(() -> new IllegalStateException("Flow ended without an answer")),
                 result.finalResponse());
 
+        audit(result, threadId, answer);
         log.atInfo()
                 .addKeyValue("member_id", auth.memberId())
                 .addKeyValue("plan_id", auth.planId())
@@ -205,6 +238,32 @@ public final class CoverageInquiryService {
                 .addKeyValue("plan_years", result.planYears())
                 .log("Coverage question answered");
         return answer;
+    }
+
+    /**
+     * Keeps why this answer was given. A failure to keep it is logged, not shown to the member: the
+     * answer has been written already.
+     */
+    private void audit(CoverageState result, String threadId, CoverageAnswer answer) {
+        try {
+            audit.record(new AnswerAuditEntry(
+                    ports.clock().instant(),
+                    result.memberId(),
+                    result.planId(),
+                    threadId,
+                    result.userQuery(),
+                    answer.routingPath(),
+                    result.planYears(),
+                    result.extractedEntities(),
+                    result.graphResults(),
+                    answer.routingPath() == RoutingPath.HANDBOOK ? result.vectorContext() : "",
+                    result.memberRecordRead(),
+                    result.conditionSource(),
+                    result.addedConditions(),
+                    answer.response()));
+        } catch (RuntimeException e) {
+            log.atWarn().setCause(e).addKeyValue("conversation_id", threadId).log("Answer audit entry not kept");
+        }
     }
 
     /**
@@ -243,7 +302,10 @@ public final class CoverageInquiryService {
 
     /** Runs the flow; when it pauses, records the wait and asks the member. */
     private CoverageState invoke(CompiledGraph<CoverageState> run, GraphInput input, String threadId) {
-        RunnableConfig config = RunnableConfig.builder().threadId(threadId).build();
+        RunnableConfig config = RunnableConfig.builder()
+                .threadId(threadId)
+                .emitterExecutor(ports.tracer().propagating(FLOW_THREADS))
+                .build();
         Optional<CoverageState> finished;
         try {
             finished = run.invoke(input, config);

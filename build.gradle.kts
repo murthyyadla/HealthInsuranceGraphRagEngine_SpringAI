@@ -44,6 +44,9 @@ dependencies {
     // Connection pool for that saver (no Spring JDBC auto-configuration, so CLI commands need no database).
     implementation("com.zaxxer:HikariCP")
 
+    // Tracing: OpenTelemetry spans (HTTP, Spring AI model calls, flow steps, outbound calls), sent over OTLP
+    implementation("org.springframework.boot:spring-boot-starter-opentelemetry")
+
     // Coverage graph
     implementation("org.neo4j.driver:neo4j-java-driver")
 

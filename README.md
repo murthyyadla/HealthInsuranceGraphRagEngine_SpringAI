@@ -147,6 +147,31 @@ scripts/fhir-seed-test-patient.sh        # test member M-1001 with an active M23
 FHIR_BASE_URL=https://hapi.fhir.org/baseR4 docker compose up -d --build api
 ```
 
+## Tracing and answer audit
+
+Every request is one OpenTelemetry trace: the HTTP request, each flow step (`flow extract`,
+`flow member_record`, `flow execute_neo4j`, ...), and under them the FHIR calls, embeddings and
+OpenAI calls. Docker Compose runs Jaeger: open http://localhost:16686 and pick the
+`myhealthinsure-graphrag-engine` service. Prompt and answer text are not put on spans.
+
+- Each response has an `X-Trace-Id` header (readable from the UI through CORS); log lines show the
+  same id in `[...]` after the level.
+- Every answer is kept in the `answer_audit` table, in the conversation database: question,
+  routing path, plan years, terms, the graph records or handbook passages the answer was written
+  from, whether the health record was read and which condition the member approved, the model,
+  the prompt version (`CoveragePrompts.VERSION`) and the trace id. Pauses and rejected plan years
+  are not answers and aren't kept. The table holds protected health information.
+
+```bash
+docker compose exec postgres psql -U myhealthinsure -d myhealthinsure \
+  -c "SELECT answered_at, member_id, routing_path, condition_source, trace_id FROM answer_audit ORDER BY answered_at DESC LIMIT 10"
+```
+
+| Setting | Default |
+| --- | --- |
+| `MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT` | unset: spans are recorded but not sent (Compose: `http://jaeger:4318/v1/traces`) |
+| `TRACING_SAMPLING_PROBABILITY` | `1.0` (every request); lower it under real traffic |
+
 ## Layout (dependencies point inward)
 
 ```

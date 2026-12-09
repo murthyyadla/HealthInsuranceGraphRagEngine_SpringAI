@@ -8,6 +8,9 @@ package com.myhealthinsure.adapter.llm;
  */
 final class CoveragePrompts {
 
+    /** Change when a prompt changes, so audited answers say which prompts wrote them. */
+    public static final String VERSION = "2026-12-09";
+
     static final String EXTRACTION_SYSTEM =
             "Analyze user queries and extract clinical terms, mapping them to standard SBC categories. "
                     + "Also list every plan year the user names as a four-digit year (for example "

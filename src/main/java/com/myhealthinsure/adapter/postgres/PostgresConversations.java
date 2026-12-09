@@ -92,6 +92,11 @@ public final class PostgresConversations implements AutoCloseable {
         return paused;
     }
 
+    /** The pool, for other tables in the same database (e.g. the answer audit). */
+    public javax.sql.DataSource dataSource() {
+        return dataSource;
+    }
+
     @Override
     public void close() {
         dataSource.close();

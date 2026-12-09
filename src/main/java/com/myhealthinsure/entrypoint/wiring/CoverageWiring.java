@@ -1,16 +1,19 @@
 package com.myhealthinsure.entrypoint.wiring;
 
 import com.myhealthinsure.adapter.fhir.FhirMemberHealthRecord;
+import com.myhealthinsure.adapter.observability.MicrometerFlowTracer;
 import com.myhealthinsure.adapter.llm.SpringAiCoverageLanguageModel;
 import com.myhealthinsure.adapter.neo4j.Neo4jDrivers;
 import com.myhealthinsure.adapter.neo4j.Neo4jGraphStore;
 import com.myhealthinsure.adapter.neo4j.OntologyPlanCalendar;
 import com.myhealthinsure.adapter.neo4j.OntologyTermMatcher;
+import com.myhealthinsure.adapter.postgres.JdbcAnswerAuditLog;
 import com.myhealthinsure.adapter.postgres.PostgresConversations;
 import com.myhealthinsure.adapter.vectorstore.ChromaHandbookIndex;
 import com.myhealthinsure.adapter.vectorstore.ChromaStores;
 import com.myhealthinsure.adapter.vectorstore.VectorStoreHandbookRetriever;
 import com.myhealthinsure.config.AppProperties;
+import com.myhealthinsure.domain.port.AnswerAuditLog;
 import com.myhealthinsure.domain.port.CoverageLanguageModel;
 import com.myhealthinsure.domain.port.GraphStore;
 import com.myhealthinsure.domain.port.HandbookRetriever;
@@ -18,6 +21,9 @@ import com.myhealthinsure.domain.port.MemberHealthRecord;
 import com.myhealthinsure.service.ConversationStore;
 import com.myhealthinsure.service.CoverageInquiryService;
 import com.myhealthinsure.service.agent.CoverageState;
+import com.myhealthinsure.service.agent.FlowPorts;
+import io.micrometer.observation.ObservationRegistry;
+import io.micrometer.tracing.Tracer;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.embedding.EmbeddingModel;
 import java.time.Clock;
@@ -29,7 +35,9 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.task.support.ContextPropagatingTaskDecorator;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.context.annotation.Configuration;
 
@@ -95,6 +103,8 @@ public class CoverageWiring {
         executor.setCorePoolSize(8);
         executor.setMaxPoolSize(32);
         executor.setQueueCapacity(64);
+        // Streamed answers continue the request's trace on the pool's threads.
+        executor.setTaskDecorator(new ContextPropagatingTaskDecorator());
         return executor;
     }
 
@@ -133,12 +143,13 @@ public class CoverageWiring {
     /** The member's health record on FHIR, or {@link MemberHealthRecord#NONE} when unconfigured. */
     @Bean
     @ConditionalOnMissingBean(MemberHealthRecord.class)
-    MemberHealthRecord memberHealthRecord(AppProperties properties) {
+    MemberHealthRecord memberHealthRecord(AppProperties properties, ObjectProvider<ObservationRegistry> observations) {
         AppProperties.Fhir fhir = properties.fhir();
         if (fhir == null || !fhir.enabled()) {
             return MemberHealthRecord.NONE;
         }
-        return new FhirMemberHealthRecord(fhir.baseUrl(), fhir.memberIdentifierSystem(), fhir.timeout());
+        return new FhirMemberHealthRecord(
+                fhir.baseUrl(), fhir.memberIdentifierSystem(), fhir.timeout(), observations(observations));
     }
 
     /** The Postgres store, when configured; closed with the application. */
@@ -166,14 +177,54 @@ public class CoverageWiring {
         return new ConversationStore(store.checkpoints(), store.paused());
     }
 
+    /**
+     * Every answer kept in the answer_audit table, in the conversation database; without one,
+     * nothing is kept.
+     */
+    @Bean
+    @ConditionalOnMissingBean(AnswerAuditLog.class)
+    AnswerAuditLog answerAuditLog(
+            ObjectProvider<PostgresConversations> postgres,
+            AppProperties properties,
+            ObjectProvider<Tracer> tracer,
+            @Value("${spring.ai.openai.chat.options.model:unknown}") String model) {
+        PostgresConversations store = postgres.getIfAvailable();
+        if (store == null) {
+            log.atWarn().log("Answers are not audited: no database (set CONVERSATIONS_JDBC_URL)");
+            return AnswerAuditLog.NONE;
+        }
+        int timeoutSeconds = (int) Math.max(1, properties.conversations().timeout().toSeconds());
+        return new JdbcAnswerAuditLog(
+                        store.dataSource(),
+                        timeoutSeconds,
+                        model,
+                        SpringAiCoverageLanguageModel.PROMPT_VERSION,
+                        () -> currentTraceId(tracer.getIfAvailable()))
+                .createTable();
+    }
+
+    /** The current trace's id, or null outside a trace. */
+    static String currentTraceId(Tracer tracer) {
+        if (tracer == null || tracer.currentSpan() == null) {
+            return null;
+        }
+        return tracer.currentSpan().context().traceId();
+    }
+
+    private static ObservationRegistry observations(ObjectProvider<ObservationRegistry> observations) {
+        return observations.getIfAvailable(() -> ObservationRegistry.NOOP);
+    }
+
     @Bean
     CoverageInquiryService coverageInquiryService(
             CoverageLanguageModel llm,
             GraphStore graphStore,
             HandbookRetriever retriever,
             MemberHealthRecord memberRecord,
-            ConversationStore conversations) {
-        return CoverageInquiryService.build(
+            ConversationStore conversations,
+            AnswerAuditLog audit,
+            ObjectProvider<ObservationRegistry> observations) {
+        FlowPorts ports = new FlowPorts(
                 llm,
                 graphStore,
                 retriever,
@@ -181,6 +232,7 @@ public class CoverageWiring {
                 new OntologyPlanCalendar(),
                 memberRecord,
                 CLOCK,
-                conversations);
+                new MicrometerFlowTracer(observations(observations)));
+        return CoverageInquiryService.build(ports, conversations, audit);
     }
 }

@@ -76,7 +76,34 @@ app:
   http:
     allowed-origins: ${ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:3000,http://localhost:8000,http://127.0.0.1:8000}
 
+management:
+  tracing:
+    # Every request is traced in development; lower it under real traffic.
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          # The collector is MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT, e.g. Jaeger's
+          # OTLP/HTTP (docker-compose: http://jaeger:4318/v1/traces). Unset = spans are recorded
+          # (trace ids in logs, X-Trace-Id, answer_audit) but not sent anywhere. Not given a blank
+          # default here: a blank endpoint fails startup.
+          connect-timeout: 2s
+          timeout: 5s
+  otlp:
+    metrics:
+      export:
+        # Traces only: metrics aren't sent over OTLP.
+        enabled: false
+  logging:
+    export:
+      otlp:
+        # Logs stay on the console: they aren't sent over OTLP.
+        enabled: false
+
 logging:
   pattern:
-    # %kvp prints the structured key=value context attached with log.atInfo().addKeyValue(...).
-    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %5p %logger{36} %m %kvp%n"
+    # %kvp prints the structured key=value context attached with log.atInfo().addKeyValue(...);
+    # traceId ties a line to its trace (X-Trace-Id, the tracing UI, answer_audit.trace_id).
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %5p [%X{traceId:-}] %logger{36} %m %kvp%n"

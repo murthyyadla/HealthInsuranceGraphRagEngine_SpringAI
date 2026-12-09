@@ -30,6 +30,10 @@ import org.slf4j.LoggerFactory;
  */
 public final class SpringAiCoverageLanguageModel implements CoverageLanguageModel {
 
+    /** The version of the prompts answers are written from. */
+    public static final String PROMPT_VERSION = CoveragePrompts.VERSION;
+
+
     private static final Logger log = LoggerFactory.getLogger(SpringAiCoverageLanguageModel.class);
 
     /** What the model replies, instead of an answer, when no graph record fits the question. */

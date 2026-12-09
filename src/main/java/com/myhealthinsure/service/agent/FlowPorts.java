@@ -1,6 +1,7 @@
 package com.myhealthinsure.service.agent;
 
 import com.myhealthinsure.domain.port.CoverageLanguageModel;
+import com.myhealthinsure.domain.port.FlowTracer;
 import com.myhealthinsure.domain.port.GraphStore;
 import com.myhealthinsure.domain.port.HandbookRetriever;
 import com.myhealthinsure.domain.port.MemberHealthRecord;
@@ -18,6 +19,7 @@ import java.time.Clock;
  *     condition; {@link MemberHealthRecord#NONE} skips that step
  * @param clock gives the latest plan year of a plan {@code calendar} doesn't know: the current
  *     calendar year
+ * @param tracer records each step the flow runs
  */
 public record FlowPorts(
         CoverageLanguageModel llm,
@@ -26,4 +28,18 @@ public record FlowPorts(
         QuestionTermMatcher matcher,
         PlanCalendar calendar,
         MemberHealthRecord memberRecord,
-        Clock clock) {}
+        Clock clock,
+        FlowTracer tracer) {
+
+    /** Steps aren't recorded. */
+    public FlowPorts(
+            CoverageLanguageModel llm,
+            GraphStore graphStore,
+            HandbookRetriever retriever,
+            QuestionTermMatcher matcher,
+            PlanCalendar calendar,
+            MemberHealthRecord memberRecord,
+            Clock clock) {
+        this(llm, graphStore, retriever, matcher, calendar, memberRecord, clock, FlowTracer.NONE);
+    }
+}
