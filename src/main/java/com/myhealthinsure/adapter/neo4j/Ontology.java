@@ -132,10 +132,26 @@ public final class Ontology {
             .map(ClinicalNode::fhirId)
             .toList();
 
-    /** Run after the procedures exist. */
-    public static final List<String> RELATIONSHIP_STATEMENTS = List.of(
-            "MATCH (c:FHIR_Condition {fhir_id: 'C001'}), (p:FHIR_Procedure {fhir_id: 'P002'}) "
-                    + "CREATE (c)-[:INDICATES_PROCEDURE]->(p)");
+    /** A procedure ({@code fhir_id}) a condition ({@code fhir_id}) is a reason for. */
+    record Indication(String conditionId, String procedureId) {
+
+        String createStatement() {
+            return "MATCH (c:FHIR_Condition {fhir_id: '" + conditionId + "'}), (p:FHIR_Procedure {fhir_id: '"
+                    + procedureId + "'}) CREATE (c)-[:INDICATES_PROCEDURE]->(p)";
+        }
+    }
+
+    /**
+     * The coverage query reaches a rule only through a condition linked to its procedure: a
+     * condition with no link here is never answered from the graph.
+     */
+    static final List<Indication> INDICATIONS = List.of(
+            new Indication("C001", "P002"), // Lateral Meniscus Tear -> Knee MRI Scan
+            new Indication("C002", "P002")); // Medial Meniscus Tear -> Knee MRI Scan
+
+    /** Run after the conditions and procedures exist. */
+    public static final List<String> RELATIONSHIP_STATEMENTS =
+            INDICATIONS.stream().map(Indication::createStatement).toList();
 
     /** A coverage rule in one plan version, and the procedure ({@code fhir_id}) it applies to. */
     record Rule(String procedureId, Map<String, Object> properties) {}
