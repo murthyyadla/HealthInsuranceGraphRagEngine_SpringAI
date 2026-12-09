@@ -1,6 +1,6 @@
 package com.myhealthinsure.entrypoint.rest;
 
-import com.myhealthinsure.domain.error.ClarificationNeededException;
+import com.myhealthinsure.domain.error.MemberInputNeededException;
 import com.myhealthinsure.domain.error.EmptyQuestionException;
 import com.myhealthinsure.domain.error.PlanYearNotFoundException;
 import com.myhealthinsure.domain.model.AuthContext;
@@ -38,7 +38,9 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
  *   <li>{@code token}: {@code {"text": ...}}, the next piece of the answer;
  *   <li>{@code answer}: the same body as /chat returns, last;
  *   <li>{@code notice}: {@code {"final_response": ...}}, instead of an answer (an empty question,
- *       or one about a future plan year), as /chat returns it;
+ *       or one about a plan year that doesn't exist), as /chat returns it;
+ *   <li>{@code prompt}: {@code {"final_response", "conversation_id", "awaiting"}}, instead of an
+ *       answer, when the member is asked something; the reply goes with {@code conversation_id};
  *   <li>{@code error}: {@code {"detail": ...}}, when the answer could not be completed.
  * </ul>
  *
@@ -80,7 +82,7 @@ public class ChatStreamController {
             return events.emitter;
         }
         try {
-            executor.execute(() -> answer(question, auth, events));
+            executor.execute(() -> answer(question, auth, body.conversationId(), events));
         } catch (TaskRejectedException e) {
             log.atWarn().addKeyValue("member_id", auth.memberId()).log("Streamed answer refused: executor busy");
             events.finish("error", new ErrorResponse(BUSY));
@@ -88,15 +90,15 @@ public class ChatStreamController {
         return events.emitter;
     }
 
-    private void answer(CoverageQuestion question, AuthContext auth, Events events) {
+    private void answer(CoverageQuestion question, AuthContext auth, String conversationId, Events events) {
         try {
             CoverageAnswer answer = inquiry.answer(
-                    question, auth, text -> events.send("token", new StreamedText(text)));
+                    question, auth, conversationId, text -> events.send("token", new StreamedText(text)));
             events.finish("answer", ChatResponse.from(answer));
         } catch (PlanYearNotFoundException e) {
             events.finish("notice", new ChatNotice(ChatController.planYearNotFoundNotice(e)));
-        } catch (ClarificationNeededException e) {
-            events.finish("notice", new ChatNotice(ChatController.clarificationNotice(e)));
+        } catch (MemberInputNeededException e) {
+            events.finish("prompt", ChatController.prompt(e.prompt()));
         } catch (RuntimeException e) {
             log.atError().setCause(e).addKeyValue("member_id", auth.memberId()).log("Streamed answer failed");
             events.finish("error", new ErrorResponse(UNAVAILABLE));

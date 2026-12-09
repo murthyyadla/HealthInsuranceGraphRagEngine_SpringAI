@@ -21,9 +21,14 @@ public final class CoverageState extends AgentState {
     static final String LATEST_PLAN_YEAR = "latest_plan_year";
     static final String CONDITION_NEEDED = "condition_needed";
     static final String PROCEDURES = "procedures";
+    static final String MEMBER_RECORD_READ = "member_record_read";
     static final String RECORD_CONDITIONS = "record_conditions";
-    static final String CLARIFICATION_NEEDED = "clarification_needed";
     static final String EXAMPLE_CONDITIONS = "example_conditions";
+    public static final String MEMBER_REPLY = "member_reply";
+    static final String ADDED_CONDITIONS = "added_conditions";
+    static final String CONDITION_SOURCE = "condition_source";
+    static final String FROM_RECORD = "health_record";
+    static final String FROM_MEMBER = "member";
     static final String EXECUTED_CYPHER = "executed_cypher";
     static final String GRAPH_RESULTS = "graph_results";
     static final String GRAPH_OUTCOME = "graph_outcome";
@@ -45,9 +50,12 @@ public final class CoverageState extends AgentState {
         state.put(REJECTED_PLAN_YEARS, List.of());
         state.put(CONDITION_NEEDED, false);
         state.put(PROCEDURES, List.of());
+        state.put(MEMBER_RECORD_READ, false);
         state.put(RECORD_CONDITIONS, List.of());
-        state.put(CLARIFICATION_NEEDED, false);
         state.put(EXAMPLE_CONDITIONS, List.of());
+        state.put(MEMBER_REPLY, "");
+        state.put(ADDED_CONDITIONS, List.of());
+        state.put(CONDITION_SOURCE, "");
         state.put(EXECUTED_CYPHER, "");
         state.put(GRAPH_RESULTS, List.of());
         state.put(GRAPH_OUTCOME, GraphOutcome.EMPTY);
@@ -97,19 +105,34 @@ public final class CoverageState extends AgentState {
         return this.<List<String>>value(PROCEDURES).orElse(List.of());
     }
 
-    /** Conditions taken from the member's health record because the question named none. */
+    /** The member's health record was read (it may list no condition the graph knows). */
+    public boolean memberRecordRead() {
+        return this.<Boolean>value(MEMBER_RECORD_READ).orElse(false);
+    }
+
+    /** Conditions the graph knows in the member's health record, proposed for the member to approve. */
     public List<String> recordConditions() {
         return this.<List<String>>value(RECORD_CONDITIONS).orElse(List.of());
     }
 
-    /** The flow stopped to ask which condition the procedure is for. */
-    public boolean clarificationNeeded() {
-        return this.<Boolean>value(CLARIFICATION_NEEDED).orElse(false);
-    }
-
-    /** Conditions the graph knows, to suggest when {@link #clarificationNeeded}. */
+    /** Conditions the graph knows, to suggest when asking which condition the question is about. */
     public List<String> exampleConditions() {
         return this.<List<String>>value(EXAMPLE_CONDITIONS).orElse(List.of());
+    }
+
+    /** The member's reply to the flow's last prompt. */
+    public String memberReply() {
+        return this.<String>value(MEMBER_REPLY).orElse("");
+    }
+
+    /** Conditions added to the question's terms after the member approved or named them. */
+    public List<String> addedConditions() {
+        return this.<List<String>>value(ADDED_CONDITIONS).orElse(List.of());
+    }
+
+    /** Where {@link #addedConditions} came from: the health record or the member's reply. */
+    public String conditionSource() {
+        return this.<String>value(CONDITION_SOURCE).orElse("");
     }
 
     /** The graph query that ran, or "" when the graph was not queried. */

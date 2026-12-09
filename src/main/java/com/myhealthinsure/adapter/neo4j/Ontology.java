@@ -2,12 +2,14 @@ package com.myhealthinsure.adapter.neo4j;
 
 import java.time.Year;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -178,14 +180,39 @@ public final class Ontology {
     /**
      * The clinical nodes {@code text} names, in ontology order: it contains a node's display name,
      * or one of its aliases as whole words, also in the plural ("MRIs", "meniscal tears"), ignoring
-     * case. Handbook chunks are tagged, and questions matched, by this rule.
+     * case. A node is left out when every mention of it lies inside a longer mention of another
+     * node: "medial meniscus tear" names the medial tear only, though "meniscus tear" is an alias of
+     * both tears. Handbook chunks are tagged, and questions matched, by this rule.
      */
     public static List<ClinicalNode> mentionedIn(String text) {
         String lower = text == null ? "" : text.toLowerCase(Locale.ROOT);
-        return CLINICAL_NODES.stream()
-                .filter(node -> lower.contains(node.displayName().toLowerCase(Locale.ROOT))
-                        || node.aliases().stream().anyMatch(alias -> wholeWords(alias).matcher(lower).find()))
+        Map<ClinicalNode, List<int[]>> mentions = new LinkedHashMap<>();
+        for (ClinicalNode node : CLINICAL_NODES) {
+            List<int[]> spans = new ArrayList<>();
+            addSpans(spans, Pattern.compile(Pattern.quote(node.displayName().toLowerCase(Locale.ROOT))), lower);
+            node.aliases().forEach(alias -> addSpans(spans, wholeWords(alias), lower));
+            if (!spans.isEmpty()) {
+                mentions.put(node, spans);
+            }
+        }
+        return mentions.keySet().stream()
+                .filter(node -> mentions.get(node).stream().anyMatch(span -> !insideLongerMention(span, node, mentions)))
                 .toList();
+    }
+
+    private static void addSpans(List<int[]> spans, Pattern pattern, String text) {
+        Matcher matcher = pattern.matcher(text);
+        while (matcher.find()) {
+            spans.add(new int[] {matcher.start(), matcher.end()});
+        }
+    }
+
+    private static boolean insideLongerMention(int[] span, ClinicalNode node, Map<ClinicalNode, List<int[]>> mentions) {
+        return mentions.entrySet().stream()
+                .filter(other -> other.getKey() != node)
+                .flatMap(other -> other.getValue().stream())
+                .anyMatch(longer -> longer[0] <= span[0] && span[1] <= longer[1]
+                        && longer[1] - longer[0] > span[1] - span[0]);
     }
 
     private static Pattern wholeWords(String alias) {

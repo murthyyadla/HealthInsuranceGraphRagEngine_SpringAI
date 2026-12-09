@@ -29,6 +29,23 @@ class OntologyTermMatcherTest {
     }
 
     @Test
+    void aSpecificConditionIsNotAlsoMatchedByTheAliasItsNameContains() {
+        // Regression: "meniscus tear" is an alias of both tears, so "medial meniscus tear" also
+        // matched the lateral tear, and its coverage rule was quoted for a medial tear.
+        assertThat(matcher.match("MRI for a medial meniscus tear in 2027").symptoms())
+                .containsExactly("Medial Meniscus Tear");
+        assertThat(matcher.match("is it for my Lateral Meniscus Tear?").symptoms())
+                .containsExactly("Lateral Meniscus Tear");
+        assertThat(matcher.match("medial meniscus").symptoms()).containsExactly("Medial Meniscus Tear");
+    }
+
+    @Test
+    void aGenericMentionElsewhereStillMatchesBoth() {
+        assertThat(matcher.match("a medial meniscus tear, or is any meniscal tear covered?").symptoms())
+                .containsExactly("Lateral Meniscus Tear", "Medial Meniscus Tear");
+    }
+
+    @Test
     void pluralsAndCaseStillMatch() {
         assertThat(matcher.match("ARE MRIs COVERED FOR MENISCAL TEARS?").all())
                 .containsExactly("Lateral Meniscus Tear", "Medial Meniscus Tear", "Knee MRI Scan");

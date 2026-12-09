@@ -1,15 +1,17 @@
 package com.myhealthinsure.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
-import com.myhealthinsure.domain.error.ClarificationNeededException;
+import com.myhealthinsure.domain.error.MemberInputNeededException;
 import com.myhealthinsure.domain.error.MemberRecordUnavailableException;
 import com.myhealthinsure.domain.model.AuthContext;
 import com.myhealthinsure.domain.model.ClinicalTerms;
 import com.myhealthinsure.domain.model.CoverageAnswer;
 import com.myhealthinsure.domain.model.CoverageQuestion;
+import com.myhealthinsure.domain.model.MemberPrompt;
 import com.myhealthinsure.domain.model.RoutingPath;
+import com.myhealthinsure.domain.port.AnswerTokens;
 import com.myhealthinsure.domain.port.MemberHealthRecord;
 import com.myhealthinsure.domain.port.PlanCalendar;
 import com.myhealthinsure.domain.port.QuestionTermMatcher;
@@ -17,34 +19,46 @@ import com.myhealthinsure.support.FakeCoverageLanguageModel;
 import com.myhealthinsure.support.FakeGraphStore;
 import com.myhealthinsure.support.FakeRetriever;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-/** A question naming a procedure but no condition is answered for the member's recorded condition. */
+/**
+ * A question naming a procedure but no condition: the member approves the condition in their
+ * health record, or names one, and the paused flow resumes with their reply.
+ */
 class MemberRecordFlowTest {
 
     static final AuthContext AUTH = new AuthContext("M-1001", "PPO-Gold");
+    static final AuthContext OTHER_MEMBER = new AuthContext("M-2002", "PPO-Gold");
     static final CoverageQuestion MRI_ONLY = new CoverageQuestion("Do I need prior authorization for an MRI?");
-    static final Clock IN_2026 = Clock.fixed(Instant.parse("2026-06-01T00:00:00Z"), ZoneOffset.UTC);
     static final Map<String, Object> MRI_RULE = Map.of("condition", "Lateral Meniscus Tear", "procedure", "Knee MRI Scan");
     static final List<String> HANDBOOK = List.of("Imaging: prior authorization may be required");
 
-    /** Knows one procedure and one condition, like a tiny ontology. */
+    /** A tiny ontology: matches the MRI and the two meniscus tears by name. */
     static final class Vocabulary implements QuestionTermMatcher {
-        private final ClinicalTerms terms;
-
-        Vocabulary(ClinicalTerms terms) {
-            this.terms = terms;
-        }
-
         @Override
-        public ClinicalTerms match(String question) {
-            return terms;
+        public ClinicalTerms match(String text) {
+            String lower = text.toLowerCase(Locale.ROOT);
+            List<String> conditions = new ArrayList<>();
+            if (lower.contains("lateral") || lower.contains("torn meniscus")) {
+                conditions.add("Lateral Meniscus Tear");
+            }
+            if (lower.contains("medial")) {
+                conditions.add("Medial Meniscus Tear");
+            }
+            List<String> procedures = lower.contains("mri") ? List.of("Knee MRI Scan") : List.of();
+            List<Integer> years = lower.contains("2027") ? List.of(2027) : List.of();
+            return conditions.isEmpty() && procedures.isEmpty()
+                    ? ClinicalTerms.none()
+                    : new ClinicalTerms(conditions, procedures, years);
         }
 
         @Override
@@ -54,11 +68,9 @@ class MemberRecordFlowTest {
 
         @Override
         public List<String> knownConditions() {
-            return List.of("Lateral Meniscus Tear");
+            return List.of("Lateral Meniscus Tear", "Medial Meniscus Tear");
         }
     }
-
-    static final Vocabulary MRI_NAMED = new Vocabulary(new ClinicalTerms(List.of(), List.of("Knee MRI Scan")));
 
     /** Records the members it was asked about. */
     static final class FakeRecord implements MemberHealthRecord {
@@ -81,51 +93,173 @@ class MemberRecordFlowTest {
         }
     }
 
+    /** A clock the test moves forward. */
+    static final class MovableClock extends Clock {
+        Instant now = Instant.parse("2026-06-01T00:00:00Z");
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+    }
+
     final FakeCoverageLanguageModel llm = new FakeCoverageLanguageModel(new ClinicalTerms(List.of(), List.of()));
     final FakeGraphStore store = FakeGraphStore.returning(List.of(MRI_RULE));
     final FakeRetriever retriever = FakeRetriever.returning(HANDBOOK);
+    final MovableClock clock = new MovableClock();
+    final FakeRecord lateralTear = new FakeRecord(List.of("M23.22", "E11.9"), false);
+    final FakeRecord nothingKnown = new FakeRecord(List.of("E11.9"), false);
 
-    CoverageAnswer ask(QuestionTermMatcher matcher, MemberHealthRecord record) {
-        return CoverageInquiryService.build(llm, store, retriever, matcher, PlanCalendar.NONE, record, IN_2026)
-                .answer(MRI_ONLY, AUTH);
+    CoverageInquiryService service(QuestionTermMatcher matcher, MemberHealthRecord record) {
+        return CoverageInquiryService.build(llm, store, retriever, matcher, PlanCalendar.NONE, record, clock);
+    }
+
+    static MemberPrompt promptFor(CoverageInquiryService service, String text, AuthContext auth, String conversationId) {
+        return catchThrowableOfType(
+                        MemberInputNeededException.class,
+                        () -> service.answer(new CoverageQuestion(text), auth, conversationId, AnswerTokens.NONE))
+                .prompt();
+    }
+
+    static CoverageAnswer reply(CoverageInquiryService service, String text, String conversationId) {
+        return service.answer(new CoverageQuestion(text), AUTH, conversationId, AnswerTokens.NONE);
     }
 
     @Test
-    void theConditionInTheMembersRecordCompletesTheQuestion() {
-        var record = new FakeRecord(List.of("M23.22", "E11.9"), false);
+    void theRecordsConditionIsProposedAndUsedOnlyOnceTheMemberApproves() {
+        var service = service(new Vocabulary(), lateralTear);
 
-        CoverageAnswer result = ask(MRI_NAMED, record);
+        MemberPrompt prompt = promptFor(service, MRI_ONLY.text(), AUTH, null);
 
-        assertThat(record.members).containsExactly("M-1001");
-        assertThat(store.searches).containsExactly(List.of("Knee MRI Scan", "Lateral Meniscus Tear"));
+        assertThat(prompt.kind()).isEqualTo(MemberPrompt.Kind.CONFIRM_RECORD_CONDITION);
+        assertThat(prompt.procedures()).containsExactly("Knee MRI Scan");
+        assertThat(prompt.conditions()).containsExactly("Lateral Meniscus Tear");
+        assertThat(lateralTear.members).containsExactly("M-1001");
+        assertThat(store.searches).as("nothing is searched before the member approves").isEmpty();
+        assertThat(llm.graphAnswers).isEmpty();
+
+        CoverageAnswer result = reply(service, "Yes", prompt.conversationId());
+
         assertThat(result.routingPath()).isEqualTo(RoutingPath.GRAPH);
-        assertThat(result.extractedTerms()).containsExactly("Knee MRI Scan", "Lateral Meniscus Tear");
+        assertThat(result.question()).isEqualTo(MRI_ONLY.text());
+        assertThat(store.searches).containsExactly(List.of("Knee MRI Scan", "Lateral Meniscus Tear"));
+        assertThat(lateralTear.members).as("the record is read once, before the pause").hasSize(1);
         assertThat(llm.graphQuestions).singleElement().asString()
                 .startsWith(MRI_ONLY.text())
-                .contains("health record")
+                .contains("confirmed")
                 .contains("Lateral Meniscus Tear");
-        assertThat(llm.extractions).isEmpty();
+        assertThat(service.waitingCount()).isZero();
     }
 
     @Test
-    void noConditionTheGraphKnowsAsksTheMemberWithoutSearching() {
-        var record = new FakeRecord(List.of("E11.9"), false);
+    void declinedTheMemberIsAskedWhichConditionThenItIsUsed() {
+        var service = service(new Vocabulary(), lateralTear);
+        MemberPrompt approval = promptFor(service, MRI_ONLY.text(), AUTH, null);
 
-        assertThatThrownBy(() -> ask(MRI_NAMED, record))
-                .isInstanceOfSatisfying(ClarificationNeededException.class, e -> {
-                    assertThat(e.procedures()).containsExactly("Knee MRI Scan");
-                    assertThat(e.exampleConditions()).containsExactly("Lateral Meniscus Tear");
-                });
+        MemberPrompt which = promptFor(service, "no", AUTH, approval.conversationId());
+
+        assertThat(which.kind()).isEqualTo(MemberPrompt.Kind.NAME_CONDITION);
+        assertThat(which.conversationId()).isEqualTo(approval.conversationId());
+        assertThat(which.conditions()).containsExactly("Lateral Meniscus Tear", "Medial Meniscus Tear");
         assertThat(store.searches).isEmpty();
-        assertThat(llm.graphAnswers).isEmpty();
-        assertThat(llm.handbookAnswers).isEmpty();
+
+        reply(service, "the medial meniscus", which.conversationId());
+
+        assertThat(store.searches).containsExactly(List.of("Knee MRI Scan", "Medial Meniscus Tear"));
+        assertThat(llm.graphQuestions).singleElement().asString()
+                .contains("The member said the question is about this condition: Medial Meniscus Tear");
     }
 
     @Test
-    void anUnreadableRecordSearchesWithTheQuestionsTermsAsBefore() {
-        var record = new FakeRecord(List.of(), true);
+    void namingAnotherConditionInsteadOfApprovingUsesThatOne() {
+        var service = service(new Vocabulary(), lateralTear);
+        MemberPrompt approval = promptFor(service, MRI_ONLY.text(), AUTH, null);
 
-        CoverageAnswer result = ask(MRI_NAMED, record);
+        reply(service, "It's for a medial tear", approval.conversationId());
+
+        assertThat(store.searches).containsExactly(List.of("Knee MRI Scan", "Medial Meniscus Tear"));
+    }
+
+    @Test
+    void withNoConditionTheGraphKnowsTheMemberIsAskedWhichOne() {
+        var service = service(new Vocabulary(), nothingKnown);
+
+        MemberPrompt which = promptFor(service, MRI_ONLY.text(), AUTH, null);
+
+        assertThat(which.kind()).isEqualTo(MemberPrompt.Kind.NAME_CONDITION);
+        assertThat(store.searches).isEmpty();
+
+        CoverageAnswer result = reply(service, "a torn meniscus", which.conversationId());
+
+        assertThat(result.routingPath()).isEqualTo(RoutingPath.GRAPH);
+        assertThat(store.searches).containsExactly(List.of("Knee MRI Scan", "Lateral Meniscus Tear"));
+    }
+
+    @Test
+    void notKnowingTheConditionSearchesWithoutOne() {
+        var service = service(new Vocabulary(), nothingKnown);
+        MemberPrompt which = promptFor(service, MRI_ONLY.text(), AUTH, null);
+
+        reply(service, "I don't know", which.conversationId());
+
+        assertThat(store.searches).containsExactly(List.of("Knee MRI Scan"));
+        assertThat(service.waitingCount()).isZero();
+    }
+
+    @Test
+    void aNewQuestionInsteadOfAReplyStartsOverAndDropsThePausedFlow() {
+        var service = service(new Vocabulary(), lateralTear);
+        MemberPrompt approval = promptFor(service, MRI_ONLY.text(), AUTH, null);
+
+        CoverageAnswer result = reply(service, "Is an MRI covered for a torn meniscus?", approval.conversationId());
+
+        assertThat(result.question()).isEqualTo("Is an MRI covered for a torn meniscus?");
+        assertThat(store.searches).containsExactly(List.of("Lateral Meniscus Tear", "Knee MRI Scan"));
+        assertThat(service.waitingCount()).isZero();
+    }
+
+    @Test
+    void anotherMembersConversationIdDoesNotResumeTheirFlow() {
+        var service = service(new Vocabulary(), lateralTear);
+        MemberPrompt approval = promptFor(service, MRI_ONLY.text(), AUTH, null);
+
+        CoverageAnswer theirOwn = service.answer(
+                new CoverageQuestion("yes"), OTHER_MEMBER, approval.conversationId(), AnswerTokens.NONE);
+
+        assertThat(theirOwn.question()).as("answered as a question of their own").isEqualTo("yes");
+        assertThat(theirOwn.routingPath()).isEqualTo(RoutingPath.HANDBOOK);
+        assertThat(store.searches).isEmpty();
+        assertThat(service.waitingCount()).as("the first member's flow still waits").isEqualTo(1);
+    }
+
+    @Test
+    void aReplyAfterTheWindowIsANewQuestion() {
+        var service = service(new Vocabulary(), lateralTear);
+        MemberPrompt approval = promptFor(service, MRI_ONLY.text(), AUTH, null);
+        clock.now = clock.now.plus(CoverageInquiryService.REPLY_WINDOW).plus(Duration.ofSeconds(1));
+
+        CoverageAnswer result = reply(service, "yes", approval.conversationId());
+
+        assertThat(result.question()).as("answered as a new question").isEqualTo("yes");
+        assertThat(store.searches).as("the expired flow is not resumed").isEmpty();
+        assertThat(service.waitingCount()).isZero();
+    }
+
+    @Test
+    void anUnreadableRecordSearchesWithTheQuestionsTermsWithoutAsking() {
+        var service = service(new Vocabulary(), new FakeRecord(List.of(), true));
+
+        CoverageAnswer result = reply(service, MRI_ONLY.text(), null);
 
         assertThat(store.searches).containsExactly(List.of("Knee MRI Scan"));
         assertThat(result.routingPath()).isEqualTo(RoutingPath.GRAPH);
@@ -134,30 +268,28 @@ class MemberRecordFlowTest {
 
     @Test
     void aQuestionNamingTheConditionDoesNotReadTheRecord() {
-        var record = new FakeRecord(List.of("M23.22"), false);
-        var both = new Vocabulary(new ClinicalTerms(List.of("Lateral Meniscus Tear"), List.of("Knee MRI Scan")));
+        var service = service(new Vocabulary(), lateralTear);
 
-        ask(both, record);
+        reply(service, "Is an MRI covered for a torn meniscus?", null);
 
-        assertThat(record.members).isEmpty();
+        assertThat(lateralTear.members).isEmpty();
         assertThat(store.searches).containsExactly(List.of("Lateral Meniscus Tear", "Knee MRI Scan"));
     }
 
     @Test
     void termsOnlyTheModelFoundDoNotReadTheRecord() {
-        var record = new FakeRecord(List.of("M23.22"), false);
         var model = new FakeCoverageLanguageModel(new ClinicalTerms(List.of(), List.of("CT scan")));
 
-        CoverageInquiryService.build(model, store, retriever, QuestionTermMatcher.NONE, PlanCalendar.NONE, record, IN_2026)
+        CoverageInquiryService.build(model, store, retriever, QuestionTermMatcher.NONE, PlanCalendar.NONE, lateralTear, clock)
                 .answer(new CoverageQuestion("Is a CT scan covered?"), AUTH);
 
-        assertThat(record.members).isEmpty();
+        assertThat(lateralTear.members).isEmpty();
         assertThat(store.searches).containsExactly(List.of("CT scan"));
     }
 
     @Test
     void withoutARecordTheFlowIsUnchanged() {
-        CoverageAnswer result = ask(MRI_NAMED, MemberHealthRecord.NONE);
+        CoverageAnswer result = reply(service(new Vocabulary(), MemberHealthRecord.NONE), MRI_ONLY.text(), null);
 
         assertThat(store.searches).containsExactly(List.of("Knee MRI Scan"));
         assertThat(result.routingPath()).isEqualTo(RoutingPath.GRAPH);

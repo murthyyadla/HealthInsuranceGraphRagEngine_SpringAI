@@ -1,12 +1,15 @@
 package com.myhealthinsure.entrypoint.rest;
 
 import com.myhealthinsure.adapter.auth.MemberJwtValidators;
-import com.myhealthinsure.domain.error.ClarificationNeededException;
+import com.myhealthinsure.domain.error.MemberInputNeededException;
 import com.myhealthinsure.domain.error.EmptyQuestionException;
 import com.myhealthinsure.domain.error.PlanYearNotFoundException;
 import com.myhealthinsure.domain.model.AuthContext;
 import com.myhealthinsure.domain.model.CoverageQuestion;
+import com.myhealthinsure.domain.model.MemberPrompt;
+import com.myhealthinsure.domain.port.AnswerTokens;
 import com.myhealthinsure.entrypoint.rest.dto.ChatNotice;
+import com.myhealthinsure.entrypoint.rest.dto.ChatPrompt;
 import com.myhealthinsure.entrypoint.rest.dto.ChatRequest;
 import com.myhealthinsure.entrypoint.rest.dto.ChatResponse;
 import com.myhealthinsure.service.CoverageInquiryService;
@@ -34,8 +37,9 @@ public class ChatController {
     }
 
     /**
-     * Returns {@link ChatResponse}, or {@link ChatNotice} (HTTP 200) for an empty question or one
-     * about a future plan year.
+     * Returns {@link ChatResponse}; {@link ChatNotice} (HTTP 200) for an empty question or one about
+     * a plan year that doesn't exist; or {@link ChatPrompt} (HTTP 200) when the member is asked
+     * something, which their next message, sent with its {@code conversation_id}, answers.
      */
     @PostMapping("/chat")
     public Object processInsuranceInquiry(
@@ -48,11 +52,11 @@ public class ChatController {
             return new ChatNotice(EMPTY_QUERY_NOTICE);
         }
         try {
-            return ChatResponse.from(inquiry.answer(question, auth));
+            return ChatResponse.from(inquiry.answer(question, auth, body.conversationId(), AnswerTokens.NONE));
         } catch (PlanYearNotFoundException e) {
             return new ChatNotice(planYearNotFoundNotice(e));
-        } catch (ClarificationNeededException e) {
-            return new ChatNotice(clarificationNotice(e));
+        } catch (MemberInputNeededException e) {
+            return prompt(e.prompt());
         }
     }
 
@@ -63,16 +67,23 @@ public class ChatController {
                 token.getClaimAsString(MemberJwtValidators.PLAN_ID).strip());
     }
 
-    /** A question back to the member, shown in the chat like the other notices. */
-    static String clarificationNotice(ClarificationNeededException e) {
-        String procedures = String.join(" or ", e.procedures());
-        String notice = "🩺 Which condition is the " + procedures + " for? Your health record doesn't "
-                + "show one we have coverage rules for.";
-        if (e.exampleConditions().isEmpty()) {
-            return notice + " Ask again naming the condition.";
-        }
-        return notice + " Ask again naming it, for example: \"Is a " + e.procedures().get(0)
-                + " covered for a " + e.exampleConditions().get(0) + "?\"";
+    /** A question to the member, shown in the chat like the notices. */
+    static ChatPrompt prompt(MemberPrompt prompt) {
+        String procedures = String.join(" or ", prompt.procedures());
+        return switch (prompt.kind()) {
+            case CONFIRM_RECORD_CONDITION -> new ChatPrompt(
+                    "🩺 Your health record shows " + String.join(" and ", prompt.conditions())
+                            + ". Is your question about the " + procedures + " for this condition? "
+                            + "Reply yes to use it, or name the condition you mean.",
+                    prompt.conversationId(),
+                    "condition_approval");
+            case NAME_CONDITION -> new ChatPrompt(
+                    "🩺 Which condition is the " + procedures + " for? Coverage depends on it. "
+                            + "Reply with the condition"
+                            + (prompt.conditions().isEmpty() ? "." : ", for example: " + prompt.conditions().get(0) + "."),
+                    prompt.conversationId(),
+                    "condition");
+        };
     }
 
     /** Shown in the chat, like the empty-question notice, so the current UI displays it. */

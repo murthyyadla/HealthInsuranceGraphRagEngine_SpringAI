@@ -1,10 +1,12 @@
 package com.myhealthinsure.service;
 
-import com.myhealthinsure.domain.error.ClarificationNeededException;
+import com.myhealthinsure.domain.error.MemberInputNeededException;
 import com.myhealthinsure.domain.error.PlanYearNotFoundException;
 import com.myhealthinsure.domain.model.AuthContext;
+import com.myhealthinsure.domain.model.ClinicalTerms;
 import com.myhealthinsure.domain.model.CoverageAnswer;
 import com.myhealthinsure.domain.model.CoverageQuestion;
+import com.myhealthinsure.domain.model.MemberPrompt;
 import com.myhealthinsure.domain.port.AnswerTokens;
 import com.myhealthinsure.domain.port.CoverageLanguageModel;
 import com.myhealthinsure.domain.port.GraphStore;
@@ -12,35 +14,54 @@ import com.myhealthinsure.domain.port.HandbookRetriever;
 import com.myhealthinsure.domain.port.MemberHealthRecord;
 import com.myhealthinsure.domain.port.PlanCalendar;
 import com.myhealthinsure.domain.port.QuestionTermMatcher;
-import java.time.Clock;
-import java.util.function.Function;
 import com.myhealthinsure.service.agent.CoverageGraph;
 import com.myhealthinsure.service.agent.CoverageState;
+import com.myhealthinsure.service.agent.FlowPorts;
+import com.myhealthinsure.service.agent.MemberReplies;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import org.bsc.langgraph4j.CompiledGraph;
+import org.bsc.langgraph4j.GraphInput;
 import org.bsc.langgraph4j.GraphRunnerException;
+import org.bsc.langgraph4j.RunnableConfig;
+import org.bsc.langgraph4j.checkpoint.MemorySaver;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Use case: answer a member's coverage question from the graph, or the handbook as fallback. */
+/**
+ * Use case: answer a member's coverage question from the graph, or the handbook as fallback. The
+ * flow may pause to ask the member something ({@link MemberInputNeededException}); their reply,
+ * sent with the prompt's conversation id, resumes it where it stopped.
+ */
 public final class CoverageInquiryService {
 
     private static final Logger log = LoggerFactory.getLogger(CoverageInquiryService.class);
 
+    /** How long a paused flow waits for the member's reply. */
+    public static final Duration REPLY_WINDOW = Duration.ofMinutes(15);
+    /** At most this many flows wait at once; past it, the one expiring soonest is dropped. */
+    static final int MAX_WAITING = 10_000;
+
+    /** A flow paused for a member's reply. */
+    private record Waiting(String memberId, MemberPrompt.Kind kind, Instant expires) {}
+
+    private final FlowPorts ports;
+    /** The paused flows' state, by conversation id. Shared by every compiled flow. */
+    private final MemorySaver conversations = new MemorySaver();
+    private final Map<String, Waiting> waiting = new ConcurrentHashMap<>();
     private final CompiledGraph<CoverageState> flow;
-    /** Builds a flow that streams its answer to the given tokens; null when streaming isn't offered. */
-    private final Function<AnswerTokens, CompiledGraph<CoverageState>> streamingFlow;
 
-    public CoverageInquiryService(CompiledGraph<CoverageState> flow) {
-        this(flow, null);
-    }
-
-    private CoverageInquiryService(
-            CompiledGraph<CoverageState> flow,
-            Function<AnswerTokens, CompiledGraph<CoverageState>> streamingFlow) {
-        this.flow = flow;
-        this.streamingFlow = streamingFlow;
+    private CoverageInquiryService(FlowPorts ports) {
+        this.ports = ports;
+        this.flow = CoverageGraph.build(ports, conversations, AnswerTokens.NONE);
     }
 
     /** Every question's terms are extracted by the model; the current year is the system's. */
@@ -79,9 +100,8 @@ public final class CoverageInquiryService {
     }
 
     /**
-     * As above, and a question that names a procedure but no condition is answered for the
-     * member's active conditions in {@code memberRecord}; when it has none the graph knows, the
-     * member is asked with {@link ClarificationNeededException}.
+     * As above, and a question that names a procedure but no condition reads the member's health
+     * record: the flow pauses for the member to approve the condition it lists, or to name one.
      */
     public static CoverageInquiryService build(
             CoverageLanguageModel llm,
@@ -92,10 +112,7 @@ public final class CoverageInquiryService {
             MemberHealthRecord memberRecord,
             Clock clock) {
         return new CoverageInquiryService(
-                CoverageGraph.build(
-                        llm, graphStore, retriever, matcher, calendar, memberRecord, clock, AnswerTokens.NONE),
-                tokens -> CoverageGraph.build(
-                        llm, graphStore, retriever, matcher, calendar, memberRecord, clock, tokens));
+                new FlowPorts(llm, graphStore, retriever, matcher, calendar, memberRecord, clock));
     }
 
     /** The underlying LangGraph4j graph, e.g. for drawing it. */
@@ -105,36 +122,65 @@ public final class CoverageInquiryService {
 
     /**
      * @throws PlanYearNotFoundException when the question asks about a plan year after the plan's latest
-     * @throws ClarificationNeededException when the condition a named procedure is for is needed
+     * @throws MemberInputNeededException when the flow paused to ask the member something
      */
     public CoverageAnswer answer(CoverageQuestion question, AuthContext auth) {
-        return answer(question, auth, AnswerTokens.NONE);
+        return answer(question, auth, null, AnswerTokens.NONE);
     }
 
     /**
      * {@link #answer(CoverageQuestion, AuthContext)}, handing {@code tokens} the answer's text as
      * it is written. Only the answer that is returned is streamed: a graph answer that doesn't apply
-     * hands over nothing before the handbook answers. The flow is compiled for this question, with
-     * {@code tokens} built into its answer steps.
+     * hands over nothing before the handbook answers.
      */
     public CoverageAnswer answer(CoverageQuestion question, AuthContext auth, AnswerTokens tokens) {
+        return answer(question, auth, null, tokens);
+    }
+
+    /**
+     * Answers {@code question}, or, when {@code conversationId} names a flow paused for this
+     * member and {@code question} replies to its prompt, resumes that flow with the reply. A reply
+     * that is a new question (it names a procedure or a plan year, or doesn't answer the prompt)
+     * starts over, and the paused flow is dropped. An unknown, expired or other member's
+     * conversation id is ignored.
+     *
+     * @param conversationId from {@link MemberPrompt#conversationId}, or {@code null}
+     */
+    public CoverageAnswer answer(
+            CoverageQuestion question, AuthContext auth, String conversationId, AnswerTokens tokens) {
         log.atInfo()
                 .addKeyValue("member_id", auth.memberId())
                 .addKeyValue("plan_id", auth.planId())
                 .addKeyValue("question", question.text())
+                .addKeyValue("conversation_id", conversationId)
                 .log("Coverage question received");
+        dropExpired();
+        CompiledGraph<CoverageState> run =
+                tokens == AnswerTokens.NONE ? flow : CoverageGraph.build(ports, conversations, tokens);
 
-        CoverageState result = invoke(question, auth, tokens);
+        Optional<Waiting> paused = claim(conversationId, auth);
+        String threadId;
+        GraphInput input;
+        if (paused.isPresent() && repliesTo(paused.get().kind(), question.text())) {
+            threadId = conversationId;
+            input = GraphInput.resume(Map.of(CoverageState.MEMBER_REPLY, question.text()));
+            log.atInfo()
+                    .addKeyValue("conversation_id", conversationId)
+                    .addKeyValue("prompt", paused.get().kind())
+                    .log("Member replied; resuming the flow");
+        } else {
+            paused.ifPresent(p -> release(conversationId));
+            threadId = UUID.randomUUID().toString();
+            input = GraphInput.args(CoverageState.initial(question.text(), auth));
+        }
+
+        CoverageState result = invoke(run, input, threadId);
         if (!result.rejectedPlanYears().isEmpty()) {
             throw new PlanYearNotFoundException(result.rejectedPlanYears(), result.latestPlanYear());
         }
-        if (result.clarificationNeeded()) {
-            log.atInfo().addKeyValue("member_id", auth.memberId()).log("Clarification requested");
-            throw new ClarificationNeededException(result.procedures(), result.exampleConditions());
-        }
         CoverageAnswer answer = new CoverageAnswer(
                 auth,
-                question.text(),
+                result.userQuery(),
                 result.extractedEntities(),
                 result.executedCypher(),
                 result.routingPathTaken()
@@ -151,15 +197,101 @@ public final class CoverageInquiryService {
         return answer;
     }
 
-    private CoverageState invoke(CoverageQuestion question, AuthContext auth, AnswerTokens tokens) {
-        CompiledGraph<CoverageState> run =
-                tokens == AnswerTokens.NONE || streamingFlow == null ? flow : streamingFlow.apply(tokens);
+    /** The flow paused for this member under {@code conversationId}, removed so only one reply resumes it. */
+    private Optional<Waiting> claim(String conversationId, AuthContext auth) {
+        if (conversationId == null) {
+            return Optional.empty();
+        }
+        Waiting candidate = waiting.get(conversationId);
+        if (candidate == null || !candidate.memberId().equals(auth.memberId())) {
+            log.atInfo().addKeyValue("conversation_id", conversationId).log("No paused flow for this conversation");
+            return Optional.empty();
+        }
+        return waiting.remove(conversationId, candidate) ? Optional.of(candidate) : Optional.empty();
+    }
+
+    /**
+     * A reply to the prompt, not a new question: it names no procedure or plan year, and it names a
+     * condition, or declines, or (for the record's condition) approves.
+     */
+    private boolean repliesTo(MemberPrompt.Kind kind, String reply) {
+        ClinicalTerms terms = ports.matcher().match(reply);
+        if (!terms.benefits().isEmpty() || !terms.planYears().isEmpty()) {
+            return false;
+        }
+        if (!terms.symptoms().isEmpty() || MemberReplies.isRefusal(reply)) {
+            return true;
+        }
+        return kind == MemberPrompt.Kind.CONFIRM_RECORD_CONDITION && MemberReplies.isApproval(reply);
+    }
+
+    /** Runs the flow; when it pauses, records the wait and asks the member. */
+    private CoverageState invoke(CompiledGraph<CoverageState> run, GraphInput input, String threadId) {
+        RunnableConfig config = RunnableConfig.builder().threadId(threadId).build();
+        Optional<CoverageState> finished;
         try {
-            return run.invoke(CoverageState.initial(question.text(), auth))
-                    .orElseThrow(() -> new IllegalStateException("Flow produced no state"));
+            finished = run.invoke(input, config);
         } catch (RuntimeException e) {
+            release(threadId);
             throw rootRuntimeCause(e);
         }
+        if (finished.isPresent()) {
+            return finished.get();
+        }
+        var snapshot = run.getState(config);
+        CoverageState state = snapshot.state();
+        MemberPrompt prompt = switch (snapshot.nextNodeId()) {
+            case CoverageGraph.CONFIRM_CONDITION -> new MemberPrompt(
+                    threadId, MemberPrompt.Kind.CONFIRM_RECORD_CONDITION, state.procedures(), state.recordConditions());
+            case CoverageGraph.ASK_CONDITION -> new MemberPrompt(
+                    threadId, MemberPrompt.Kind.NAME_CONDITION, state.procedures(), state.exampleConditions());
+            default -> throw new IllegalStateException("Flow paused before " + snapshot.nextNodeId());
+        };
+        await(threadId, new Waiting(state.memberId(), prompt.kind(), ports.clock().instant().plus(REPLY_WINDOW)));
+        log.atInfo()
+                .addKeyValue("member_id", state.memberId())
+                .addKeyValue("conversation_id", threadId)
+                .addKeyValue("prompt", prompt.kind())
+                .log("Flow paused for the member's reply");
+        throw new MemberInputNeededException(prompt);
+    }
+
+    private void await(String threadId, Waiting entry) {
+        if (waiting.size() >= MAX_WAITING) {
+            waiting.entrySet().stream()
+                    .min(Comparator.comparing(e -> e.getValue().expires()))
+                    .ifPresent(oldest -> {
+                        if (waiting.remove(oldest.getKey(), oldest.getValue())) {
+                            release(oldest.getKey());
+                        }
+                    });
+        }
+        waiting.put(threadId, entry);
+    }
+
+    private void dropExpired() {
+        Instant now = ports.clock().instant();
+        waiting.forEach((id, entry) -> {
+            if (entry.expires().isBefore(now) && waiting.remove(id, entry)) {
+                release(id);
+                log.atInfo().addKeyValue("conversation_id", id).log("Paused flow expired");
+            }
+        });
+    }
+
+    /** Drops a flow's saved state. */
+    private void release(String threadId) {
+        try {
+            conversations.release(RunnableConfig.builder().threadId(threadId).build());
+        } catch (Exception e) {
+            // Nothing saved for this thread: it finished, or never paused.
+            log.atDebug().addKeyValue("conversation_id", threadId).log("No saved flow state to release");
+        }
+    }
+
+    /** How many flows are paused for a reply. */
+    int waitingCount() {
+        return waiting.size();
     }
 
     /**

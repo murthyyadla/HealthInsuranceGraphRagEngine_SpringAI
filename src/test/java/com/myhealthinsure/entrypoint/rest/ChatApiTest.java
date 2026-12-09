@@ -259,12 +259,27 @@ class ChatApiTest {
     }
 
     @Test
-    void theClarifyingQuestionSuggestsAConditionTheGraphKnows() {
-        assertThat(ChatController.clarificationNotice(new com.myhealthinsure.domain.error.ClarificationNeededException(
-                        List.of("Knee MRI Scan"), List.of("Lateral Meniscus Tear", "Medial Meniscus Tear"))))
-                .isEqualTo("🩺 Which condition is the Knee MRI Scan for? Your health record doesn't show one "
-                        + "we have coverage rules for. Ask again naming it, for example: "
-                        + "\"Is a Knee MRI Scan covered for a Lateral Meniscus Tear?\"");
+    void theApprovalPromptNamesTheRecordsCondition() {
+        var prompt = ChatController.prompt(new com.myhealthinsure.domain.model.MemberPrompt(
+                "c-1", com.myhealthinsure.domain.model.MemberPrompt.Kind.CONFIRM_RECORD_CONDITION,
+                List.of("Knee MRI Scan"), List.of("Lateral Meniscus Tear")));
+
+        assertThat(prompt.finalResponse()).isEqualTo("🩺 Your health record shows Lateral Meniscus Tear. "
+                + "Is your question about the Knee MRI Scan for this condition? "
+                + "Reply yes to use it, or name the condition you mean.");
+        assertThat(prompt.conversationId()).isEqualTo("c-1");
+        assertThat(prompt.awaiting()).isEqualTo("condition_approval");
+    }
+
+    @Test
+    void theConditionPromptSuggestsAConditionTheGraphKnows() {
+        var prompt = ChatController.prompt(new com.myhealthinsure.domain.model.MemberPrompt(
+                "c-1", com.myhealthinsure.domain.model.MemberPrompt.Kind.NAME_CONDITION,
+                List.of("Knee MRI Scan"), List.of("Lateral Meniscus Tear", "Medial Meniscus Tear")));
+
+        assertThat(prompt.finalResponse()).isEqualTo("🩺 Which condition is the Knee MRI Scan for? Coverage "
+                + "depends on it. Reply with the condition, for example: Lateral Meniscus Tear.");
+        assertThat(prompt.awaiting()).isEqualTo("condition");
     }
 
     @Test

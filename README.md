@@ -107,13 +107,23 @@ call has a timeout: Neo4j connect 3 s / query 5 s, OpenAI 60 s, Chroma 10 s, JWK
 
 When a question names a procedure but no condition ("Do I need prior authorization for an MRI?"),
 the `member_record` step reads the member's active conditions from a FHIR R4 server and maps their
-ICD-10 codes to the graph's conditions (M23.22 → Lateral Meniscus Tear):
+ICD-10 codes to the graph's conditions (M23.22 → Lateral Meniscus Tear). The flow then **pauses
+for the member** (LangGraph4j interrupt, state kept per conversation in a checkpointer):
 
-- **A condition matches:** the graph answers for it, and the answer says it came from the record.
-- **None matches** (or the member has no record): the member is asked which condition they mean,
-  as a `final_response` notice, without searching.
-- **The server is unreachable or slow** (`FHIR_TIMEOUT`, default 5s): the search goes ahead with
-  the question's own terms, as without FHIR.
+- **A condition matches** → paused before `confirm_condition`: *"Your health record shows Lateral
+  Meniscus Tear. Is your question about the Knee MRI Scan for this condition?"* The record's
+  condition is used only after the member approves ("yes"); naming another condition uses that one;
+  "no" asks which condition instead.
+- **None matches** (or the member has no record) → paused before `ask_condition`: *"Which condition
+  is the Knee MRI Scan for?"* Naming one searches with it; "I don't know" searches without.
+- **The server is unreachable or slow** (`FHIR_TIMEOUT`, default 5s): no pause; the search goes
+  ahead with the question's own terms.
+
+A pause is returned with HTTP 200 as `{"final_response", "conversation_id", "awaiting"}` (on
+`/chat/stream`, a `prompt` event). The member's next message, sent with that `conversation_id`,
+resumes the flow where it stopped. A paused flow belongs to the member who started it and waits 15
+minutes (in memory: a restart drops it); a message that is a new question (it names a procedure or
+a plan year) starts over instead.
 
 A member is the `Patient` whose identifier is `urn:myhealthinsure:member|<member_id>`. Only ICD-10
 codes are read, and they are never logged (only counts). The record is off unless `FHIR_BASE_URL`
