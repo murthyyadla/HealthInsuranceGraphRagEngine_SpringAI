@@ -21,10 +21,9 @@ import com.myhealthinsure.domain.port.PlanCalendar;
 import com.myhealthinsure.domain.port.QuestionTermMatcher;
 import java.time.Clock;
 import java.time.Year;
-import java.util.LinkedHashSet;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Function;
 import org.bsc.langgraph4j.CompileConfig;
 import org.bsc.langgraph4j.CompiledGraph;
@@ -37,7 +36,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * LangGraph4j flow: extract terms -> (when the question names only a procedure: the member's
- * health record, then a pause for the member to approve its condition or name one) -> look
+ * health record, if configured, then a pause for the member to approve its condition or name one) -> look
  * coverage up in the graph -> answer, falling back to
  * handbook retrieval when the graph can't answer: no terms, no records, an outage, or records
  * that don't apply to what was asked. Nodes reach the outside world only through
@@ -154,7 +153,13 @@ public final class CoverageGraph {
     private Map<String, Object> extract(CoverageState state) {
         ClinicalTerms terms = matcher.match(state.userQuery());
         String source = "ontology";
-        if (terms.isEmpty()) {
+        if (!terms.otherBodySite().isEmpty()) {
+            // The graph has no rule for that body site: no model extraction, no graph search, the
+            // handbook answers.
+            log.atInfo()
+                    .addKeyValue("body_site", terms.otherBodySite())
+                    .log("Procedure at a body site the graph has no rules for");
+        } else if (terms.isEmpty()) {
             terms = llm.extractTerms(state.userQuery());
             source = "llm";
         }
@@ -176,10 +181,9 @@ public final class CoverageGraph {
                     CoverageState.REJECTED_PLAN_YEARS, missing,
                     CoverageState.LATEST_PLAN_YEAR, latestPlanYear);
         }
-        // Only procedures the graph knows (matched, not model-extracted) can be paired with the
-        // member's conditions: the graph has no rule for anything else.
-        boolean conditionNeeded = memberRecord != MemberHealthRecord.NONE
-                && source.equals("ontology")
+        // Only procedures the graph knows (matched, not model-extracted) can be paired with a
+        // condition: the graph has no rule for anything else.
+        boolean conditionNeeded = source.equals("ontology")
                 && terms.symptoms().isEmpty()
                 && !terms.benefits().isEmpty();
         return Map.of(
@@ -191,21 +195,28 @@ public final class CoverageGraph {
 
     /**
      * The question names a procedure but not what it's for: the member's health record may say.
-     * Conditions it lists that the graph knows are only proposed: the flow pauses before
-     * {@link #CONFIRM_CONDITION} for the member to approve them. With none, it pauses before
-     * {@link #ASK_CONDITION}. When the record can't be read, the search goes ahead with the
-     * question's terms, as without a record. Conditions are protected health information: only
-     * counts are logged.
+     * Conditions it lists that the graph links to the procedure are only proposed: the flow pauses
+     * before {@link #CONFIRM_CONDITION} for the member to approve them. With none, it pauses before
+     * {@link #ASK_CONDITION}. Without a health record configured, the member is asked which condition.
+     * When a configured record can't be read, the search goes ahead with the question's terms.
+     * Conditions are protected health information: only counts are logged.
      */
     private Map<String, Object> readMemberRecord(CoverageState state) {
+        List<String> procedures = state.procedures();
+        if (memberRecord == MemberHealthRecord.NONE) {
+            log.atInfo().log("No member health record configured; asking the member which condition");
+            return Map.of(CoverageState.EXAMPLE_CONDITIONS, matcher.knownConditions(procedures));
+        }
         List<String> codes;
         try {
             codes = memberRecord.activeConditionCodes(state.memberId());
         } catch (MemberRecordUnavailableException e) {
             log.atWarn().setCause(e).log("Member health record unavailable; searching without it");
-            return Map.of(CoverageState.MEMBER_RECORD_READ, false);
+            return Map.of(
+                    CoverageState.MEMBER_RECORD_READ, false,
+                    CoverageState.MEMBER_RECORD_UNAVAILABLE, true);
         }
-        List<String> conditions = matcher.conditionsCoded(codes);
+        List<String> conditions = matcher.conditionsCoded(codes, procedures);
         log.atInfo()
                 .addKeyValue("active_conditions", codes.size())
                 .addKeyValue("conditions_in_graph", conditions.size())
@@ -213,11 +224,11 @@ public final class CoverageGraph {
         return Map.of(
                 CoverageState.MEMBER_RECORD_READ, true,
                 CoverageState.RECORD_CONDITIONS, conditions,
-                CoverageState.EXAMPLE_CONDITIONS, matcher.knownConditions());
+                CoverageState.EXAMPLE_CONDITIONS, matcher.knownConditions(procedures));
     }
 
     private static String routeAfterMemberRecord(CoverageState state) {
-        if (!state.memberRecordRead()) {
+        if (state.memberRecordUnavailable()) {
             return "search";
         }
         return state.recordConditions().isEmpty() ? "ask" : "confirm";
@@ -230,7 +241,7 @@ public final class CoverageGraph {
      */
     private Map<String, Object> confirmCondition(CoverageState state) {
         String reply = state.memberReply();
-        List<String> named = matcher.match(reply).symptoms();
+        List<String> named = conditionsNamed(state, reply);
         if (!named.isEmpty()) {
             return conditionsAdded(state, named, CoverageState.FROM_MEMBER);
         }
@@ -250,12 +261,27 @@ public final class CoverageGraph {
      * searched with the question's terms; otherwise the search goes ahead without one.
      */
     private Map<String, Object> askCondition(CoverageState state) {
-        List<String> named = matcher.match(state.memberReply()).symptoms();
+        List<String> named = conditionsNamed(state, state.memberReply());
         return named.isEmpty() ? Map.of() : conditionsAdded(state, named, CoverageState.FROM_MEMBER);
     }
 
-    private static Map<String, Object> conditionsAdded(CoverageState state, List<String> conditions, String source) {
-        Set<String> terms = new LinkedHashSet<>(state.extractedEntities());
+    /**
+     * The conditions {@code reply} names. A name several share ("a herniated disc") means the ones
+     * that are a reason for the question's procedures, when any is: for a neck MRI, the cervical one.
+     */
+    private List<String> conditionsNamed(CoverageState state, String reply) {
+        List<String> named = matcher.match(reply).symptoms();
+        List<String> relevant = matcher.knownConditions(state.procedures());
+        List<String> meant = named.stream().filter(relevant::contains).toList();
+        return meant.isEmpty() ? named : meant;
+    }
+
+    /**
+     * Searches with {@code conditions} and the question's procedures they are a reason for: "an MRI"
+     * for a rotator cuff tear is the shoulder MRI. The question named no condition of its own.
+     */
+    private Map<String, Object> conditionsAdded(CoverageState state, List<String> conditions, String source) {
+        List<String> terms = new ArrayList<>(matcher.proceduresFor(conditions, state.procedures()));
         terms.addAll(conditions);
         log.atInfo().addKeyValue("source", source).log("Condition added to the question");
         return Map.of(

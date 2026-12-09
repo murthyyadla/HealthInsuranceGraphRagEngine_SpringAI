@@ -24,6 +24,7 @@ public final class CoverageState extends AgentState {
     static final String CONDITION_NEEDED = "condition_needed";
     static final String PROCEDURES = "procedures";
     static final String MEMBER_RECORD_READ = "member_record_read";
+    static final String MEMBER_RECORD_UNAVAILABLE = "member_record_unavailable";
     static final String RECORD_CONDITIONS = "record_conditions";
     static final String EXAMPLE_CONDITIONS = "example_conditions";
     public static final String MEMBER_REPLY = "member_reply";
@@ -58,6 +59,7 @@ public final class CoverageState extends AgentState {
         state.put(CONDITION_NEEDED, false);
         state.put(PROCEDURES, List.of());
         state.put(MEMBER_RECORD_READ, false);
+        state.put(MEMBER_RECORD_UNAVAILABLE, false);
         state.put(RECORD_CONDITIONS, List.of());
         state.put(EXAMPLE_CONDITIONS, List.of());
         state.put(MEMBER_REPLY, "");
@@ -117,12 +119,17 @@ public final class CoverageState extends AgentState {
         return this.<Boolean>value(MEMBER_RECORD_READ).orElse(false);
     }
 
+    /** A configured health record couldn't be read: the search goes ahead without asking. */
+    public boolean memberRecordUnavailable() {
+        return this.<Boolean>value(MEMBER_RECORD_UNAVAILABLE).orElse(false);
+    }
+
     /** Conditions the graph knows in the member's health record, proposed for the member to approve. */
     public List<String> recordConditions() {
         return this.<List<String>>value(RECORD_CONDITIONS).orElse(List.of());
     }
 
-    /** Conditions the graph knows, to suggest when asking which condition the question is about. */
+    /** Conditions the graph links to the procedures, to suggest when asking which one the question is about. */
     public List<String> exampleConditions() {
         return this.<List<String>>value(EXAMPLE_CONDITIONS).orElse(List.of());
     }

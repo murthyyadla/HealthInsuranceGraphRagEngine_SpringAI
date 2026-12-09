@@ -9,3 +9,8 @@ database/
 myhealthinsure_architecture.txt
 myhealthinsure_langgraph_map.png
 target/
+.venv/
+__pycache__/
+.dev-jwt/
+evals/.token
+evals/results/

@@ -5,15 +5,22 @@ Runs every case in dataset.json against a running API (POST /api/v1/chat), sever
 and grades each answer on:
   route   - routing_path_taken is the expected GRAPH / HANDBOOK path ("ANY" skips this check)
   facts   - every expected fact appears (any of its variants; "re:" variants are regexes)
+A case's optional "reply" answers the app when it asks the member which condition a procedure is for.
   forbid  - none of the forbidden strings appears
 A run passes when all three hold. Results go to results/<timestamp>.json and .md.
 
+With --langsmith, the cases are also kept as a LangSmith dataset (one example per case, matched by
+its id) and the run is recorded there as an experiment, with route, facts, no_forbidden and passed
+scores per answer, so runs can be compared in LangSmith. Needs LANGSMITH_API_KEY (and, outside the
+US region, LANGSMITH_ENDPOINT) and the langsmith package (pip install langsmith, in a virtualenv).
+
 Usage:
   EVAL_TOKEN=<member JWT> python3 evals/run_evals.py [--runs 3] [--workers 4] [--only id,...]
+  EVAL_TOKEN=<member JWT> .venv/bin/python evals/run_evals.py --langsmith [--langsmith-dataset NAME]
   python3 evals/run_evals.py --self-test       # check the graders, no API calls
 
 These cost OpenAI calls and vary from run to run, so they are separate from ./gradlew test.
-Standard library only.
+Standard library only, but for --langsmith.
 """
 import argparse
 import concurrent.futures as futures
@@ -66,8 +73,11 @@ def grade(case, route_label, answer):
 
 # --- running -------------------------------------------------------------------------------
 
-def ask(base_url, token, question):
-    body = json.dumps({"user_query": question}).encode()
+def ask(base_url, token, question, conversation_id=None):
+    payload = {"user_query": question}
+    if conversation_id:
+        payload["conversation_id"] = conversation_id
+    body = json.dumps(payload).encode()
     req = urllib.request.Request(
         base_url.rstrip("/") + "/api/v1/chat",
         data=body,
@@ -85,14 +95,118 @@ def ask(base_url, token, question):
     return status, data, time.monotonic() - started
 
 
-def run_case(base_url, token, case, run_no):
-    status, data, seconds = ask(base_url, token, case["question"])
+def outcome(case, status, data, seconds):
+    """One answer, graded: what run_case reports, but its case id and run number."""
     answer = data.get("final_response") or ""
     result = grade(case, data.get("routing_path_taken"), answer) if status == 200 else {
         "route": "ERROR", "route_ok": False, "facts_ok": False, "missing_facts": [],
         "forbidden_found": [], "passed": False}
-    return {"id": case["id"], "run": run_no, "status": status, "seconds": round(seconds, 2),
-            "answer": answer or data.get("detail", ""), "terms": data.get("extracted_entities"), **result}
+    return {"status": status, "seconds": round(seconds, 2), "answer": answer or data.get("detail", ""),
+            "terms": data.get("extracted_entities"), **result}
+
+
+def ask_case(base_url, token, question, reply=None):
+    """Asks the question; when the app asks the member something back and the case has a reply,
+    sends it in the same conversation. Returns the last response and the total time."""
+    status, data, seconds = ask(base_url, token, question)
+    if status == 200 and data.get("awaiting") and reply:
+        status, data, more = ask(base_url, token, reply, data.get("conversation_id"))
+        seconds += more
+    return status, data, seconds
+
+
+def run_case(base_url, token, case, run_no):
+    status, data, seconds = ask_case(base_url, token, case["question"], case.get("reply"))
+    return {"id": case["id"], "run": run_no, **outcome(case, status, data, seconds)}
+
+
+# --- LangSmith -----------------------------------------------------------------------------
+
+LANGSMITH_DATASET = "myhealthinsure-coverage-evals"
+CASE_ID = "case_id"
+
+
+def example_of(case):
+    """A case as a LangSmith example: the question as input, the grading rules as reference outputs."""
+    inputs = {"question": case["question"], **({"reply": case["reply"]} if case.get("reply") else {})}
+    outputs = {key: case[key] for key in ("route", "facts", "forbid") if key in case}
+    return inputs, outputs, {CASE_ID: case["id"]}
+
+
+def sync_dataset(client, name, cases, description):
+    """Creates or updates the dataset so it holds every case (matched by case id), and returns their
+    examples in the cases' order. Examples of cases no longer in dataset.json are left alone."""
+    if client.has_dataset(dataset_name=name):
+        dataset = client.read_dataset(dataset_name=name)
+    else:
+        dataset = client.create_dataset(name, description=description)
+    existing = {(e.metadata or {}).get(CASE_ID): e for e in client.list_examples(dataset_id=dataset.id)}
+    changed = False
+    for case in cases:
+        inputs, outputs, metadata = example_of(case)
+        found = existing.get(case["id"])
+        if found is None:
+            client.create_example(inputs=inputs, outputs=outputs, metadata=metadata, dataset_id=dataset.id)
+            changed = True
+        elif found.inputs != inputs or found.outputs != outputs:
+            client.update_example(found.id, inputs=inputs, outputs=outputs,
+                                  metadata={**(found.metadata or {}), **metadata})
+            changed = True
+    if changed:
+        existing = {(e.metadata or {}).get(CASE_ID): e for e in client.list_examples(dataset_id=dataset.id)}
+    return [existing[case["id"]] for case in cases]
+
+
+def scores(outputs, reference_outputs):
+    """The LangSmith evaluator: one answer's route, facts, no_forbidden and passed scores (0 or 1)."""
+    graded = outcome(reference_outputs, outputs.get("status", 0), outputs.get("data") or {}, 0)
+    return {"results": [
+        {"key": "passed", "score": int(graded["passed"])},
+        {"key": "route", "score": int(graded["route_ok"]), "comment": graded["route"]},
+        {"key": "facts", "score": int(graded["facts_ok"]),
+         "comment": "missing: " + ", ".join(graded["missing_facts"]) if graded["missing_facts"] else None},
+        {"key": "no_forbidden", "score": int(not graded["forbidden_found"]),
+         "comment": "found: " + ", ".join(graded["forbidden_found"]) if graded["forbidden_found"] else None},
+    ]}
+
+
+def results_of(rows, cases):
+    """The experiment's rows as run_case results, numbered per case in the order they came."""
+    by_id = {case["id"]: case for case in cases}
+    runs = {}
+    results = []
+    for row in rows:
+        case_id = (row["example"].metadata or {})[CASE_ID]
+        runs[case_id] = runs.get(case_id, 0) + 1
+        outputs = row["run"].outputs or {}
+        results.append({"id": case_id, "run": runs[case_id], **outcome(
+            by_id[case_id], outputs.get("status", 0), outputs.get("data") or {}, outputs.get("seconds", 0))})
+    return sorted(results, key=lambda r: (r["id"], r["run"]))
+
+
+def run_in_langsmith(args, token, cases, all_cases, description):
+    """Runs the cases as a LangSmith experiment; returns the results and the experiment's name."""
+    try:
+        from langsmith import Client, evaluate
+    except ImportError:
+        sys.exit("--langsmith needs the langsmith package: pip install langsmith, in a virtualenv.")
+    if not os.environ.get("LANGSMITH_API_KEY", "").strip():
+        sys.exit("--langsmith needs LANGSMITH_API_KEY.")
+    client = Client(timeout_ms=30_000)
+    wanted = {case["id"] for case in cases}
+    examples = [example for example in sync_dataset(client, args.langsmith_dataset, all_cases, description)
+                if example.metadata[CASE_ID] in wanted]
+
+    def coverage_chat(inputs):
+        status, data, seconds = ask_case(args.base_url, token, inputs["question"], inputs.get("reply"))
+        return {"status": status, "data": data, "seconds": round(seconds, 2)}
+
+    experiment = evaluate(
+        coverage_chat, data=examples, evaluators=[scores], client=client,
+        experiment_prefix="coverage-chat", num_repetitions=args.runs, max_concurrency=args.workers,
+        metadata={"base_url": args.base_url, "runs_per_case": args.runs},
+        description=f"run_evals.py against {args.base_url}")
+    return results_of(list(experiment), cases), experiment.experiment_name
 
 
 def percentile(values, p):
@@ -126,7 +240,8 @@ def markdown(meta, totals, cases, by_case):
     lines = [
         f"# Eval run {meta['started']}",
         "",
-        f"API {meta['base_url']} · {meta['runs_per_case']} runs per case · {totals['cases']} cases · {totals['runs']} answers",
+        f"API {meta['base_url']} · {meta['runs_per_case']} runs per case · {totals['cases']} cases · {totals['runs']} answers"
+        + (f" · LangSmith experiment `{meta['langsmith_experiment']}`" if meta.get("langsmith_experiment") else ""),
         "",
         "| Metric | Value |", "|---|---|",
         f"| **Pass rate** (route + facts + nothing forbidden) | **{pct(totals['pass_rate'])}** |",
@@ -171,6 +286,10 @@ def main():
     parser.add_argument("--only", help="comma-separated case ids")
     parser.add_argument("--min-pass-rate", type=float, help="exit 1 when the pass rate is lower (0-1)")
     parser.add_argument("--self-test", action="store_true", help="check the graders and exit")
+    parser.add_argument("--langsmith", action="store_true",
+                        help="also keep the cases as a LangSmith dataset and record the run as an experiment")
+    parser.add_argument("--langsmith-dataset", default=os.environ.get("LANGSMITH_EVAL_DATASET", LANGSMITH_DATASET),
+                        help=f"the LangSmith dataset's name (default {LANGSMITH_DATASET})")
     args = parser.parse_args()
 
     if args.self_test:
@@ -180,7 +299,7 @@ def main():
     if not token:
         sys.exit("Set EVAL_TOKEN or pass --token-file with a member JWT the API accepts.")
     dataset = json.load(open(os.path.join(HERE, "dataset.json")))
-    cases = dataset["cases"]
+    cases = all_cases = dataset["cases"]
     if args.only:
         wanted = set(args.only.split(","))
         cases = [c for c in cases if c["id"] in wanted]
@@ -188,11 +307,17 @@ def main():
     started = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     jobs = [(c, n) for c in cases for n in range(1, args.runs + 1)]
     print(f"Running {len(cases)} cases x {args.runs} runs = {len(jobs)} questions against {args.base_url} ...", flush=True)
-    with futures.ThreadPoolExecutor(max_workers=args.workers) as pool:
-        results = list(pool.map(lambda job: run_case(args.base_url, token, *job), jobs))
+    experiment = None
+    if args.langsmith:
+        results, experiment = run_in_langsmith(args, token, cases, all_cases, dataset.get("description"))
+    else:
+        with futures.ThreadPoolExecutor(max_workers=args.workers) as pool:
+            results = list(pool.map(lambda job: run_case(args.base_url, token, *job), jobs))
 
     totals, by_case = summarize(cases, results)
     meta = {"started": started, "base_url": args.base_url, "runs_per_case": args.runs}
+    if experiment:
+        meta["langsmith_experiment"] = experiment
     report = markdown(meta, totals, cases, by_case)
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     out = os.path.join(HERE, "results", stamp)

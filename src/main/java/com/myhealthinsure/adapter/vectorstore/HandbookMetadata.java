@@ -20,6 +20,13 @@ public final class HandbookMetadata {
 
     /** The plan's id as seeded in Neo4j ({@code HealthPlan.planId}). */
     public static final String PLAN_ID = "plan_id";
+    /** The plan's name as answers show it ({@code HealthPlan.planName}). */
+    public static final String PLAN_NAME = "plan_name";
+    /**
+     * The plan's type ({@code HealthPlan.planType}); left out for a plan without one, since Chroma
+     * refuses empty metadata values.
+     */
+    public static final String PLAN_TYPE = "plan_type";
     /** {@link #PLAN_ID} in lowercase: retrieval filters on it, since plan ids match ignoring case. */
     public static final String PLAN_KEY = "plan_key";
     public static final String CONDITION_IDS = "condition_ids";
@@ -52,6 +59,8 @@ public final class HandbookMetadata {
     static Map<String, Object> metadata(Document chunk, String planId) {
         Map<String, Object> metadata = new HashMap<>(chunk.getMetadata());
         metadata.put(PLAN_ID, planId);
+        metadata.put(PLAN_NAME, Ontology.planName(planId));
+        Ontology.planType(planId).ifPresent(type -> metadata.put(PLAN_TYPE, type));
         metadata.put(PLAN_KEY, planKey(planId));
         List<ClinicalNode> mentioned = Ontology.mentionedIn(chunk.getText());
         putJoined(metadata, CONDITION_IDS, ICD10_CODES, mentioned, ClinicalKind.CONDITION);

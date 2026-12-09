@@ -29,7 +29,7 @@ public final class MicrometerFlowTracer implements FlowTracer {
 
     /**
      * @param captureContent whether a run also records the member id, their message and the reply
-     *     (for Langfuse): protected health information
+     *     (for Langfuse and LangSmith): protected health information
      */
     public MicrometerFlowTracer(ObservationRegistry registry, boolean captureContent) {
         this.registry = registry;
@@ -38,10 +38,15 @@ public final class MicrometerFlowTracer implements FlowTracer {
 
     /**
      * The run as observation "coverage.flow": Langfuse's agent observation, in the session of the
-     * conversation, so a paused run and its resumption are grouped.
+     * conversation, so a paused run and its resumption are grouped. The observation the run is in (the
+     * HTTP request) gets the session too: it is the trace's root, which LangSmith groups into threads.
      */
     @Override
     public <T> T run(Run run, Supplier<T> work, Function<? super T, String> output) {
+        Observation enclosing = registry.getCurrentObservation();
+        if (enclosing != null) {
+            enclosing.highCardinalityKeyValue(LangfuseAttributes.SESSION_ID, run.conversationId());
+        }
         Observation observation = Observation.createNotStarted(RUN, registry)
                 .contextualName("coverage inquiry")
                 .lowCardinalityKeyValue(LangfuseAttributes.OBSERVATION_TYPE, "agent")

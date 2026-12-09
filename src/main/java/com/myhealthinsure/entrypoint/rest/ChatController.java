@@ -13,6 +13,7 @@ import com.myhealthinsure.entrypoint.rest.dto.ChatPrompt;
 import com.myhealthinsure.entrypoint.rest.dto.ChatRequest;
 import com.myhealthinsure.entrypoint.rest.dto.ChatResponse;
 import com.myhealthinsure.service.CoverageInquiryService;
+import java.util.List;
 import java.util.stream.Collectors;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -69,7 +70,7 @@ public class ChatController {
 
     /** A question to the member, shown in the chat like the notices. */
     static ChatPrompt prompt(MemberPrompt prompt) {
-        String procedures = String.join(" or ", prompt.procedures());
+        String procedures = either(prompt.procedures());
         return switch (prompt.kind()) {
             case CONFIRM_RECORD_CONDITION -> new ChatPrompt(
                     "🩺 Your health record shows " + String.join(" and ", prompt.conditions())
@@ -80,10 +81,19 @@ public class ChatController {
             case NAME_CONDITION -> new ChatPrompt(
                     "🩺 Which condition is the " + procedures + " for? Coverage depends on it. "
                             + "Reply with the condition"
-                            + (prompt.conditions().isEmpty() ? "." : ", for example: " + prompt.conditions().get(0) + "."),
+                            + (prompt.conditions().isEmpty() ? "." : ", for example: " + either(prompt.conditions()) + "."),
                     prompt.conversationId(),
                     "condition");
         };
+    }
+
+    /** "A", "A or B", "A, B or C". */
+    private static String either(List<String> names) {
+        if (names.size() < 2) {
+            return String.join("", names);
+        }
+        int last = names.size() - 1;
+        return String.join(", ", names.subList(0, last)) + " or " + names.get(last);
     }
 
     /** Shown in the chat, like the empty-question notice, so the current UI displays it. */

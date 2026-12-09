@@ -132,4 +132,35 @@ class MicrometerFlowTracerTest {
             assertThat(value(run, LangfuseAttributes.OUTPUT)).isEqualTo("Yes, covered");
         });
     }
+
+    @Test
+    void everyObservationAroundAndUnderARunCarriesItsSession() {
+        registry.observationConfig().observationFilter(new SessionObservationFilter());
+        var sessions = new java.util.LinkedHashMap<String, String>();
+        registry.observationConfig().observationHandler(new ObservationHandler<>() {
+            @Override
+            public boolean supportsContext(Observation.Context context) {
+                return true;
+            }
+
+            @Override
+            public void onStop(Observation.Context context) {
+                sessions.put(context.getName(), value(context, LangfuseAttributes.SESSION_ID));
+            }
+        });
+        var tracer = new MicrometerFlowTracer(registry);
+
+        Observation.createNotStarted("http.server.requests", registry).observe(() ->
+                tracer.run(new com.myhealthinsure.domain.port.FlowTracer.Run("conv-1", "M-1001", "MRI?"),
+                        () -> tracer.step("extract", () ->
+                                Observation.createNotStarted("chat", registry).observe(() -> "terms")),
+                        state -> "Yes"));
+        Observation.createNotStarted("outside a run", registry).observe(() -> {});
+
+        assertThat(sessions).containsEntry("chat", "conv-1")
+                .containsEntry("coverage.flow.step", "conv-1")
+                .containsEntry("coverage.flow", "conv-1")
+                .containsEntry("http.server.requests", "conv-1")
+                .containsEntry("outside a run", null);
+    }
 }

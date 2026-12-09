@@ -102,4 +102,37 @@ class ApplicationContextTest {
         assertThatThrownBy(() -> start("--server.port=0", "--spring.ai.openai.api-key=test-key").close())
                 .hasRootCauseMessage("JWT_JWKS_URL must be set: the chat API only accepts verified tokens.");
     }
+
+    static final String[] BOTH = {
+        "--app.langfuse.otlp-endpoint=http://127.0.0.1:1/api/public/otel/v1/traces",
+        "--app.langfuse.public-key=pk", "--app.langfuse.secret-key=sk", "--app.langfuse.capture-content=true",
+        "--app.langsmith.otlp-endpoint=http://127.0.0.1:1/otel/v1/traces", "--app.langsmith.api-key=key"
+    };
+
+    @Test
+    void langSmithGetsNoContentUntilItsOwnCaptureIsOn() {
+        try (ConfigurableApplicationContext context = start(with(BOTH))) {
+            assertThat(context.getBean("langSmithSpanExporter"))
+                    .isInstanceOfSatisfying(
+                            com.myhealthinsure.adapter.observability.ContentRedactingSpanExporter.class,
+                            redacting -> assertThat(redacting.delegate()).isInstanceOf(
+                                    com.myhealthinsure.adapter.observability.LangSmithSpanExporter.class));
+            assertThat(context.getBean("langfuseSpanExporter"))
+                    .isInstanceOf(com.myhealthinsure.adapter.observability.LangfuseSpanExporter.class);
+        }
+    }
+
+    @Test
+    void withLangSmithsCaptureAloneOnlyLangSmithGetsTheContent() {
+        try (ConfigurableApplicationContext context = start(with(
+                "--app.langfuse.otlp-endpoint=http://127.0.0.1:1/api/public/otel/v1/traces",
+                "--app.langfuse.public-key=pk", "--app.langfuse.secret-key=sk",
+                "--app.langsmith.otlp-endpoint=http://127.0.0.1:1/otel/v1/traces",
+                "--app.langsmith.api-key=key", "--app.langsmith.capture-content=true"))) {
+            assertThat(exporters(context)).containsExactlyInAnyOrder(
+                    com.myhealthinsure.adapter.observability.LangSmithSpanExporter.class,
+                    com.myhealthinsure.adapter.observability.ContentRedactingSpanExporter.class,
+                    com.myhealthinsure.adapter.observability.ContentRedactingSpanExporter.class);
+        }
+    }
 }

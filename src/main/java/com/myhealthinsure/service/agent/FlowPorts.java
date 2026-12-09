@@ -16,7 +16,7 @@ import java.time.Clock;
  *     when it finds none
  * @param calendar knows each plan's latest plan year: questions about later years are rejected
  * @param memberRecord supplies the member's conditions when the question names a procedure but no
- *     condition; {@link MemberHealthRecord#NONE} skips that step
+ *     condition; with {@link MemberHealthRecord#NONE} the member is asked which condition instead
  * @param clock gives the latest plan year of a plan {@code calendar} doesn't know: the current
  *     calendar year
  * @param tracer records each step the flow runs

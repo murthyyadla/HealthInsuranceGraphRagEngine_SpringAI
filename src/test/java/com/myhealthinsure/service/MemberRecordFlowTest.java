@@ -3,6 +3,7 @@ package com.myhealthinsure.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
+import com.myhealthinsure.adapter.neo4j.OntologyTermMatcher;
 import com.myhealthinsure.domain.error.MemberInputNeededException;
 import com.myhealthinsure.domain.error.MemberRecordUnavailableException;
 import com.myhealthinsure.domain.model.AuthContext;
@@ -48,6 +49,9 @@ class MemberRecordFlowTest {
         @Override
         public ClinicalTerms match(String text) {
             String lower = text.toLowerCase(Locale.ROOT);
+            if (lower.contains("shoulder mri")) {
+                return ClinicalTerms.atOtherBodySite("shoulder", List.of());
+            }
             List<String> conditions = new ArrayList<>();
             if (lower.contains("lateral") || lower.contains("torn meniscus")) {
                 conditions.add("Lateral Meniscus Tear");
@@ -63,12 +67,12 @@ class MemberRecordFlowTest {
         }
 
         @Override
-        public List<String> conditionsCoded(Collection<String> icd10Codes) {
-            return icd10Codes.contains("M23.22") ? List.of("Lateral Meniscus Tear") : List.of();
+        public List<String> conditionsCoded(Collection<String> icd10Codes, Collection<String> procedures) {
+            return icd10Codes.contains("M23.26") ? List.of("Lateral Meniscus Tear") : List.of();
         }
 
         @Override
-        public List<String> knownConditions() {
+        public List<String> knownConditions(Collection<String> procedures) {
             return List.of("Lateral Meniscus Tear", "Medial Meniscus Tear");
         }
     }
@@ -118,7 +122,7 @@ class MemberRecordFlowTest {
     final FakeGraphStore store = FakeGraphStore.returning(List.of(MRI_RULE));
     final FakeRetriever retriever = FakeRetriever.returning(HANDBOOK);
     final MovableClock clock = new MovableClock();
-    final FakeRecord lateralTear = new FakeRecord(List.of("M23.22", "E11.9"), false);
+    final FakeRecord lateralTear = new FakeRecord(List.of("M23.26", "E11.9"), false);
     final FakeRecord nothingKnown = new FakeRecord(List.of("E11.9"), false);
 
     /** Kept across service instances, like a database: a new instance is a restarted API. */
@@ -306,10 +310,89 @@ class MemberRecordFlowTest {
     }
 
     @Test
-    void withoutARecordTheFlowIsUnchanged() {
-        CoverageAnswer result = reply(service(new Vocabulary(), MemberHealthRecord.NONE), MRI_ONLY.text(), null);
+    void withoutARecordTheMemberIsAskedWhichConditionInsteadOfGuessing() {
+        // Regression: with no health record configured, "an MRI" was searched as the knee MRI rule and
+        // the answer step judged at random whether that rule applied, so the same question went to the
+        // graph or the handbook from one run to the next.
+        var service = service(new Vocabulary(), MemberHealthRecord.NONE);
 
-        assertThat(store.searches).containsExactly(List.of("Knee MRI Scan"));
+        MemberPrompt which = promptFor(service, MRI_ONLY.text(), AUTH, null);
+
+        assertThat(which.kind()).isEqualTo(MemberPrompt.Kind.NAME_CONDITION);
+        assertThat(which.procedures()).containsExactly("Knee MRI Scan");
+        assertThat(which.conditions()).isNotEmpty();
+        assertThat(store.searches).isEmpty();
+
+        CoverageAnswer result = reply(service, "lateral meniscus tear", which.conversationId());
+
         assertThat(result.routingPath()).isEqualTo(RoutingPath.GRAPH);
+        assertThat(store.searches).containsExactly(List.of("Knee MRI Scan", "Lateral Meniscus Tear"));
+        assertThat(paused.size()).isZero();
+    }
+
+    @Test
+    void withoutARecordAQuestionNamingTheConditionIsAnsweredStraightAway() {
+        CoverageAnswer result = reply(
+                service(new Vocabulary(), MemberHealthRecord.NONE), "Is an MRI covered for a torn meniscus?", null);
+
+        assertThat(result.routingPath()).isEqualTo(RoutingPath.GRAPH);
+        assertThat(store.searches).containsExactly(List.of("Lateral Meniscus Tear", "Knee MRI Scan"));
+    }
+
+    @Test
+    void anMriOfABodySiteTheGraphHasNoRulesForGoesToTheHandbookWithoutAsking() {
+        CoverageAnswer result =
+                reply(service(new Vocabulary(), MemberHealthRecord.NONE), "Is a shoulder MRI covered?", null);
+
+        assertThat(result.routingPath()).isEqualTo(RoutingPath.HANDBOOK);
+        assertThat(store.searches).isEmpty();
+        assertThat(llm.extractions).isEmpty();
+        assertThat(paused.size()).isZero();
+    }
+
+    // Several MRIs: the condition says which one.
+
+    @Test
+    void theConditionTheMemberNamesPicksTheMri() {
+        var service = service(new OntologyTermMatcher(), MemberHealthRecord.NONE);
+
+        MemberPrompt which = promptFor(service, MRI_ONLY.text(), AUTH, null);
+        reply(service, "a torn rotator cuff", which.conversationId());
+
+        assertThat(which.procedures()).hasSize(6);
+        assertThat(which.conditions())
+                .contains("Lateral Meniscus Tear", "Rotator Cuff Tear", "Lumbar Disc Herniation", "Epilepsy");
+        assertThat(store.searches).containsExactly(List.of("Shoulder MRI Scan", "Rotator Cuff Tear"));
+    }
+
+    @Test
+    void theRecordsConditionPicksTheMriTheMemberIsAskedAbout() {
+        var service = service(new OntologyTermMatcher(), new FakeRecord(List.of("G40.909"), false));
+
+        MemberPrompt approval = promptFor(service, MRI_ONLY.text(), AUTH, null);
+        reply(service, "yes", approval.conversationId());
+
+        assertThat(approval.procedures()).containsExactly("Brain MRI Scan");
+        assertThat(store.searches).containsExactly(List.of("Brain MRI Scan", "Epilepsy"));
+    }
+
+    @Test
+    void aRecordConditionUnrelatedToTheProcedureIsNotProposed() {
+        var service = service(new OntologyTermMatcher(), new FakeRecord(List.of("G40.909"), false));
+
+        MemberPrompt which = promptFor(service, "Is a knee MRI covered?", AUTH, null);
+
+        assertThat(which.kind()).isEqualTo(MemberPrompt.Kind.NAME_CONDITION);
+        assertThat(which.conditions()).containsExactly("Lateral Meniscus Tear", "Medial Meniscus Tear");
+    }
+
+    @Test
+    void aSharedConditionNameInTheReplyMeansTheOneForTheMriAskedAbout() {
+        var service = service(new OntologyTermMatcher(), MemberHealthRecord.NONE);
+
+        MemberPrompt which = promptFor(service, "Is an MRI of my neck covered?", AUTH, null);
+        reply(service, "a herniated disc", which.conversationId());
+
+        assertThat(store.searches).containsExactly(List.of("Cervical Spine MRI Scan", "Cervical Disc Herniation"));
     }
 }

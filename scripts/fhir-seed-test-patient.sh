@@ -4,7 +4,7 @@
 # only if absent (FHIR conditional create).
 #
 #   Patient   identifier urn:myhealthinsure:member|M-1001 (the dev token's member_id)
-#   Condition active, ICD-10-CM M23.22 Lateral Meniscus Tear (seeded in the graph as C001)
+#   Condition active, ICD-10-CM M23.26 Lateral Meniscus Tear (seeded in the graph as C001)
 #
 # The public HAPI server is world-readable and periodically wiped: put made-up data only on it,
 # and re-run this script when lookups stop finding the condition.
@@ -29,13 +29,13 @@ patient_id=$("${CURL[@]}" "$BASE/Patient?identifier=$SYSTEM%7C$MEMBER&_elements=
 [ -n "$patient_id" ] || { echo "Patient $MEMBER not found after create" >&2; exit 1; }
 
 "${CURL[@]}" -X POST "$BASE/Condition" \
-  -H "If-None-Exist: subject=Patient/$patient_id&code=http://hl7.org/fhir/sid/icd-10-cm|M23.22" \
+  -H "If-None-Exist: subject=Patient/$patient_id&code=http://hl7.org/fhir/sid/icd-10-cm|M23.26" \
   -d @- >/dev/null <<JSON
 {"resourceType":"Condition",
  "clinicalStatus":{"coding":[{"system":"http://terminology.hl7.org/CodeSystem/condition-clinical","code":"active"}]},
- "code":{"coding":[{"system":"http://hl7.org/fhir/sid/icd-10-cm","code":"M23.22","display":"Lateral Meniscus Tear"}]},
+ "code":{"coding":[{"system":"http://hl7.org/fhir/sid/icd-10-cm","code":"M23.26","display":"Lateral Meniscus Tear"}]},
  "subject":{"reference":"Patient/$patient_id"},
  "meta":{"tag":[{"system":"urn:myhealthinsure:tag","code":"synthetic-test-data"}]}}
 JSON
 
-echo "Synthetic member $MEMBER is Patient/$patient_id on $BASE, with an active M23.22 Condition."
+echo "Synthetic member $MEMBER is Patient/$patient_id on $BASE, with an active M23.26 Condition."

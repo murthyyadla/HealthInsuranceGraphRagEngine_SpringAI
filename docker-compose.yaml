@@ -106,6 +106,8 @@ services:
       - "3001:3000"   # Langfuse UI (3000 is the chat UI)
     environment:
       <<: *langfuse-env
+      # Listen on every interface: Docker sets HOSTNAME to the container id, and the healthcheck probes 127.0.0.1.
+      HOSTNAME: 0.0.0.0
       NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:-myhealthinsure-local-nextauth}
       # Created on first start: the project the API's traces go to, and a login for the UI.
       LANGFUSE_INIT_ORG_ID: myhealthinsure
@@ -195,6 +197,17 @@ services:
       timeout: 10s
       retries: 10
 
+  # --- Local member-token issuer's public key (scripts/dev_jwt.py writes .dev-jwt/). Local testing only:
+  # set JWT_JWKS_URL=http://dev-jwks:8000/jwks.json in .env to trust it.
+  dev-jwks:
+    image: python:3.12-alpine
+    container_name: myhealthinsure_dev_jwks
+    command: python -m http.server 8000 --directory /srv
+    ports:
+      - "8090:8000"
+    volumes:
+      - ./.dev-jwt/jwks.json:/srv/jwks.json:ro
+
   api:
     build: .
     container_name: myhealthinsure_spring_container
@@ -227,6 +240,12 @@ services:
       - LANGFUSE_PUBLIC_KEY=${LANGFUSE_PUBLIC_KEY:-pk-lf-myhealthinsure-local}
       - LANGFUSE_SECRET_KEY=${LANGFUSE_SECRET_KEY:-sk-lf-myhealthinsure-local}
       - LANGFUSE_CAPTURE_CONTENT=${LANGFUSE_CAPTURE_CONTENT:-true}
+      # Traces to LangSmith too, when LANGSMITH_OTLP_ENDPOINT and LANGSMITH_API_KEY are set (e.g. in .env).
+      # Content capture stays off unless LANGSMITH_CAPTURE_CONTENT=true: LangSmith is a hosted service.
+      - LANGSMITH_OTLP_ENDPOINT=${LANGSMITH_OTLP_ENDPOINT:-}
+      - LANGSMITH_API_KEY=${LANGSMITH_API_KEY:-}
+      - LANGSMITH_PROJECT=${LANGSMITH_PROJECT:-}
+      - LANGSMITH_CAPTURE_CONTENT=${LANGSMITH_CAPTURE_CONTENT:-false}
     volumes:
       - ../HealthInsurenceGraphRagEngine/data:/app/data:ro
     depends_on:

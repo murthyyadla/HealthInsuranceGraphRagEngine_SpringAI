@@ -14,6 +14,8 @@ import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Spring AI implementation of the {@link CoverageLanguageModel} port.
@@ -38,6 +40,8 @@ public final class SpringAiCoverageLanguageModel implements CoverageLanguageMode
 
     /** What the model replies, instead of an answer, when no graph record fits the question. */
     public static final String NO_APPLICABLE_RULE = "NO_APPLICABLE_RULE";
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final ChatClient chat;
     private final Supplier<? extends ChatOptions.Builder<?>> extractOptions;
@@ -83,10 +87,16 @@ public final class SpringAiCoverageLanguageModel implements CoverageLanguageMode
     @Override
     public ClinicalTerms extractTerms(String question) {
         long started = System.nanoTime();
-        AnthemSbcStructuredTerms parsed = prompt(false)
-                .messages(new SystemMessage(CoveragePrompts.EXTRACTION_SYSTEM), new UserMessage(question))
-                .call()
-                .entity(AnthemSbcStructuredTerms.class);
+        AnthemSbcStructuredTerms parsed;
+        try {
+            parsed = prompt(false)
+                    .messages(new SystemMessage(CoveragePrompts.EXTRACTION_SYSTEM), new UserMessage(question))
+                    .call()
+                    .entity(AnthemSbcStructuredTerms.class);
+        } catch (JacksonException e) {
+            log.atWarn().log("Term extraction returned malformed output; searching without terms");
+            return ClinicalTerms.none();
+        }
         logCall("extract_terms", started);
         if (parsed == null) {
             return ClinicalTerms.none();
@@ -101,13 +111,13 @@ public final class SpringAiCoverageLanguageModel implements CoverageLanguageMode
                 "answer_from_graph",
                 true,
                 CoveragePrompts.GRAPH_ANSWER_SYSTEM,
-                CoveragePrompts.GRAPH_ANSWER_USER.formatted(question, records));
+                CoveragePrompts.GRAPH_ANSWER_USER.formatted(question, recordsJson(records)));
         // The reply must open with the marker: an answer that merely mentions it is still an answer.
         if (answer.strip().startsWith(NO_APPLICABLE_RULE)) {
             log.atInfo().log("Graph records don't apply to the question");
             return Optional.empty();
         }
-        return Optional.of(answer);
+        return Optional.of(MarkerGate.withoutClosingMarker(answer, NO_APPLICABLE_RULE));
     }
 
     @Override
@@ -120,14 +130,14 @@ public final class SpringAiCoverageLanguageModel implements CoverageLanguageMode
         String answer = stream(
                 "answer_from_graph",
                 CoveragePrompts.GRAPH_ANSWER_SYSTEM,
-                CoveragePrompts.GRAPH_ANSWER_USER.formatted(question, records),
+                CoveragePrompts.GRAPH_ANSWER_USER.formatted(question, recordsJson(records)),
                 gate::accept);
         gate.finish();
         if (gate.declined()) {
             log.atInfo().log("Graph records don't apply to the question");
             return Optional.empty();
         }
-        return Optional.of(answer);
+        return Optional.of(MarkerGate.withoutClosingMarker(answer, NO_APPLICABLE_RULE));
     }
 
     @Override
@@ -149,6 +159,11 @@ public final class SpringAiCoverageLanguageModel implements CoverageLanguageMode
                 true,
                 CoveragePrompts.HANDBOOK_ANSWER_SYSTEM,
                 CoveragePrompts.HANDBOOK_ANSWER_USER.formatted(question, handbookContext));
+    }
+
+    /** The records as the model reads them; dates are ISO strings. */
+    static String recordsJson(List<Map<String, Object>> records) {
+        return JSON.writeValueAsString(records);
     }
 
     private ChatClient.ChatClientRequestSpec prompt(boolean answerStep) {

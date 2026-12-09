@@ -16,7 +16,8 @@ public record AppProperties(
         Llm llm,
         Fhir fhir,
         Conversations conversations,
-        Langfuse langfuse) {
+        Langfuse langfuse,
+        Langsmith langsmith) {
 
     /** Defaults match docker-compose; for host runs set NEO4J_URI=bolt://localhost:7687. */
     public record Neo4j(
@@ -69,13 +70,35 @@ public record AppProperties(
      * Langfuse, for LLM observability: traces are sent to {@code otlpEndpoint} too, signed with
      * the project's keys. A blank endpoint turns it off. {@code captureContent} also sends the
      * member id, their messages, the prompts and the model's replies, which are protected health
-     * information; only Langfuse receives them. {@code timeout} bounds each export.
+     * information, apart from what {@link Langsmith} captures. {@code timeout} bounds each export.
      */
     public record Langfuse(
             String otlpEndpoint, String publicKey, String secretKey, boolean captureContent, Duration timeout) {
 
         public boolean enabled() {
             return otlpEndpoint != null && !otlpEndpoint.isBlank();
+        }
+
+        public boolean receivesContent() {
+            return enabled() && captureContent;
+        }
+    }
+
+    /**
+     * LangSmith, for LLM observability: traces are sent to {@code otlpEndpoint} too. A blank endpoint
+     * turns it off; a blank {@code project} is the workspace's default one. {@code captureContent}
+     * also sends the member id, their messages, the prompts and the model's replies, which are
+     * protected health information, to a hosted service. {@code timeout} bounds each export.
+     */
+    public record Langsmith(
+            String otlpEndpoint, String apiKey, String project, boolean captureContent, Duration timeout) {
+
+        public boolean enabled() {
+            return otlpEndpoint != null && !otlpEndpoint.isBlank();
+        }
+
+        public boolean receivesContent() {
+            return enabled() && captureContent;
         }
     }
 

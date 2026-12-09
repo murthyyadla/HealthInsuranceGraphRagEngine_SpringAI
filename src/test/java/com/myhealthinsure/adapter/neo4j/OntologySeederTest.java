@@ -80,9 +80,9 @@ class OntologySeederTest {
         assertThat(ruleOf(versions.get(0)))
                 .isEqualTo(Map.of("service", "MRI", "copay", 150, "priorAuth", false));
         assertThat(ruleOf(versions.get(1)))
-                .isEqualTo(Map.of("service", "MRI", "coinsurance", 0.20, "priorAuth", true));
+                .isEqualTo(Map.of("service", "MRI", "coinsurance", 0.45, "priorAuth", false, "deductibleApplies", false));
         assertThat(ruleOf(versions.get(2)))
-                .isEqualTo(Map.of("service", "MRI", "coinsurance", 0.25, "priorAuth", true));
+                .isEqualTo(Map.of("service", "MRI", "coinsurance", 0.45, "priorAuth", false, "deductibleApplies", false));
     }
 
     @Test
@@ -93,11 +93,12 @@ class OntologySeederTest {
         assertThat(new OntologyPlanCalendar().latestPlanYear("HMO-Silver")).isEmpty();
     }
 
+    /** The version's one MRI benefit, the same for every MRI. */
     @SuppressWarnings("unchecked")
     static Map<String, Object> ruleOf(Map<String, Object> version) {
         List<Map<String, Object>> rules = (List<Map<String, Object>>) version.get("rules");
-        assertThat(rules).hasSize(1);
-        assertThat(rules.get(0)).containsEntry("procedure", "P002");
+        assertThat(rules).extracting(r -> r.get("procedure")).isEqualTo(Ontology.MRI_PROCEDURE_IDS);
+        assertThat(rules).extracting(r -> r.get("properties")).containsOnly(rules.get(0).get("properties"));
         return (Map<String, Object>) rules.get(0).get("properties");
     }
 
@@ -162,7 +163,7 @@ class OntologySeederTest {
     void everyConditionAndProcedureIsSeededWithAliases() {
         assertThat(Ontology.NODE_STATEMENTS)
                 .filteredOn(s -> s.contains(":FHIR_Condition") || s.contains(":FHIR_Procedure"))
-                .hasSize(4)
+                .hasSize(14)
                 .allSatisfy(s -> assertThat(s).contains("aliases: ['"));
         assertThat(Ontology.COVERAGE_QUERY).contains("aliases");
     }
@@ -170,14 +171,14 @@ class OntologySeederTest {
     @Test
     void clinicalNodesRenderAsTheSeedStatements() {
         assertThat(Ontology.NODE_STATEMENTS).first().isEqualTo(
-                "CREATE (:FHIR_Condition {fhir_id: 'C001', icd10_code: 'M23.22', "
+                "CREATE (:FHIR_Condition {fhir_id: 'C001', icd10_code: 'M23.26', "
                         + "display_name: 'Lateral Meniscus Tear', aliases: "
                         + "['meniscus tear', 'torn meniscus', 'meniscal tear', 'lateral meniscus']})");
-        assertThat(Ontology.NODE_STATEMENTS).last().isEqualTo(
+        assertThat(Ontology.NODE_STATEMENTS).contains(
                 "CREATE (:FHIR_Procedure {fhir_id: 'P002', cpt_code: '73721', "
                         + "display_name: 'Knee MRI Scan', aliases: "
-                        + "['mri', 'mri scan', 'knee mri', 'magnetic resonance imaging']})");
-        assertThat(Ontology.PROCEDURE_IDS).containsExactly("P001", "P002");
+                        + "['knee mri']})");
+        assertThat(Ontology.PROCEDURE_IDS).containsExactly("P001", "P002", "P003", "P004", "P005", "P006", "P007");
     }
 
     @Test
@@ -205,5 +206,56 @@ class OntologySeederTest {
                     .as(unsafe)
                     .isInstanceOf(IllegalArgumentException.class);
         }
+    }
+
+    @Test
+    void aPlanIsSeededAndReturnedWithItsNameAndTypeBesideItsId() {
+        Query plan = OntologySeeder.statements().get(OntologySeeder.statements().size() - 1);
+
+        assertThat(plan.parameters().get("plan_name").asString()).isEqualTo("PPO Gold");
+        assertThat(plan.parameters().get("plan_type").asString()).isEqualTo("PPO");
+        assertThat(Ontology.PLAN_STATEMENT)
+                .contains("{planId: $plan_id, planName: $plan_name, planType: $plan_type}");
+        assertThat(Ontology.COVERAGE_QUERY)
+                .contains("plan.planName AS plan_name").contains("plan.planType AS plan_type");
+        assertThat(Ontology.planName("ppo-gold")).isEqualTo("PPO Gold");
+        assertThat(Ontology.planName("HMO-Silver")).isEqualTo("HMO-Silver");
+        assertThat(Ontology.planType("ppo-gold")).contains("PPO");
+        assertThat(Ontology.planType("HMO-Silver")).isEmpty();
+    }
+
+    @Test
+    void genericAliasesAreNotSeeded() {
+        // COVERAGE_QUERY matches aliases inside a term: "mri" would make "Brain MRI Scan" find every MRI.
+        for (Ontology.ClinicalNode node : Ontology.CLINICAL_NODES) {
+            for (String generic : node.genericAliases()) {
+                assertThat(node.createStatement()).doesNotContain("'" + generic + "'");
+            }
+        }
+    }
+
+    @Test
+    void everyProcedureIsIndicatedByAConditionTheMemberCanBeOffered() {
+        for (Ontology.ClinicalNode node : Ontology.ofKind(Ontology.ClinicalKind.PROCEDURE, Ontology.CLINICAL_NODES)) {
+            assertThat(new OntologyTermMatcher().knownConditions(List.of(node.displayName())))
+                    .as(node.displayName()).isNotEmpty();
+        }
+    }
+
+    @Test
+    void aSeededProceduresBodySiteIsNotListedAsOneWithoutRules() {
+        for (Ontology.ClinicalNode node : Ontology.CLINICAL_NODES) {
+            assertThat(node.bodySites()).doesNotContainAnyElementsOf(Ontology.OTHER_BODY_SITES);
+        }
+    }
+
+    @Test
+    void theQueryLimitFitsEveryRuleOfAQuestionAboutTheMostPlanYears() {
+        String query = Ontology.COVERAGE_QUERY;
+        int limit = Integer.parseInt(query.substring(query.lastIndexOf("LIMIT ") + 6).strip());
+        long paths = Ontology.INDICATIONS.stream()
+                .filter(i -> Ontology.MRI_PROCEDURE_IDS.contains(i.procedureId())).count();
+
+        assertThat(paths * com.myhealthinsure.domain.model.ClinicalTerms.MAX_PLAN_YEARS).isLessThanOrEqualTo(limit);
     }
 }

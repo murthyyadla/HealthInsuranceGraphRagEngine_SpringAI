@@ -23,7 +23,7 @@ class ContentRedactingSpanExporterTest {
     @Test
     void contentIsRemovedAndEverythingElseKept() {
         tracing.get("test").spanBuilder("chat gpt-5-mini")
-                .setAttribute(LangfuseAttributes.INPUT, "[{\"role\":\"user\",\"content\":\"MRI for my M23.22?\"}]")
+                .setAttribute(LangfuseAttributes.INPUT, "[{\"role\":\"user\",\"content\":\"MRI for my M23.26?\"}]")
                 .setAttribute(LangfuseAttributes.OUTPUT, "Yes, 25% coinsurance")
                 .setAttribute(LangfuseAttributes.USER_ID, "M-1001")
                 .setAttribute(LangfuseAttributes.SESSION_ID, "conv-1")

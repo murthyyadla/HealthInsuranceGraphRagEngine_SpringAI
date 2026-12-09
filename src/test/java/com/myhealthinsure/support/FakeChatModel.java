@@ -30,6 +30,8 @@ public class FakeChatModel implements ChatModel {
     public final List<String> synthesisPrompts = new ArrayList<>();
     /** When set, the reply to graph-answer prompts (e.g. the "no applicable rule" marker). */
     public String graphAnswerReply;
+    /** When set, the whole term-extraction reply, e.g. one that isn't the JSON asked for. */
+    public String extractionReply;
     /** Plan years in the term-extraction reply; {@code null} leaves the field out, as older replies did. */
     public List<Integer> planYears;
     /** The options each kind of call arrived with: "extract" or "synthesis". */
@@ -85,7 +87,7 @@ public class FakeChatModel implements ChatModel {
         String reply;
         if (text.contains("extract clinical terms")) {
             optionsByKind.put("extract", prompt.getOptions());
-            reply = planYears == null
+            reply = extractionReply != null ? extractionReply : planYears == null
                     ? "{\"extracted_symptoms\": %s, \"standard_sbc_benefits\": %s}"
                             .formatted(json(symptoms), json(benefits))
                     : "{\"extracted_symptoms\": %s, \"standard_sbc_benefits\": %s, \"plan_years\": %s}"

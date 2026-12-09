@@ -1,5 +1,7 @@
 package com.myhealthinsure.adapter.llm;
 
+import com.myhealthinsure.adapter.neo4j.Ontology;
+
 /**
  * Prompt text for each LLM step. Each is sent as a ready-made message, never as a template.
  *
@@ -9,7 +11,7 @@ package com.myhealthinsure.adapter.llm;
 final class CoveragePrompts {
 
     /** Change when a prompt changes, so audited answers say which prompts wrote them. */
-    public static final String VERSION = "2026-12-09";
+    public static final String VERSION = "2026-12-09.2";
 
     static final String EXTRACTION_SYSTEM =
             "Analyze user queries and extract clinical terms, mapping them to standard SBC categories. "
@@ -36,8 +38,15 @@ final class CoveragePrompts {
 
     static final String GRAPH_ANSWER_USER = "User: %s\n\nGraph Payload:\n%s";
 
+    /**
+     * Names the insurer because the passages retrieved may hold only its web address
+     * (www.cigna.com), which the model would otherwise take the name from.
+     */
     static final String HANDBOOK_ANSWER_SYSTEM = "You are a myHealthInsure Agent. The structured "
-            + "graph failed, so compile an answer using this backup unstructured handbook context.";
+            + "graph failed, so compile an answer using this backup unstructured handbook context. "
+            + "The member's insurer is " + Ontology.INSURER_COMPANY_NAME + " "
+            + "Web and email addresses in the context may carry another company's name: quote them "
+            + "exactly when they help, but never take the insurer's name from them.";
 
     static final String HANDBOOK_ANSWER_USER = "User: %s\n\nVector Context:\n%s";
 

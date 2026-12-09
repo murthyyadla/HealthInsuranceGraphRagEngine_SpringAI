@@ -127,7 +127,8 @@ public final class CoverageInquiryService {
 
     /**
      * As above, and a question that names a procedure but no condition reads the member's health
-     * record: the flow pauses for the member to approve the condition it lists, or to name one.
+     * record: the flow pauses for the member to approve the condition it lists, or to name one. With
+     * {@link MemberHealthRecord#NONE} the member is asked to name one.
      */
     public static CoverageInquiryService build(
             CoverageLanguageModel llm,
@@ -328,7 +329,10 @@ public final class CoverageInquiryService {
         CoverageState state = snapshot.state();
         MemberPrompt prompt = switch (snapshot.nextNodeId()) {
             case CoverageGraph.CONFIRM_CONDITION -> new MemberPrompt(
-                    threadId, MemberPrompt.Kind.CONFIRM_RECORD_CONDITION, state.procedures(), state.recordConditions());
+                    threadId,
+                    MemberPrompt.Kind.CONFIRM_RECORD_CONDITION,
+                    ports.matcher().proceduresFor(state.recordConditions(), state.procedures()),
+                    state.recordConditions());
             case CoverageGraph.ASK_CONDITION -> new MemberPrompt(
                     threadId, MemberPrompt.Kind.NAME_CONDITION, state.procedures(), state.exampleConditions());
             default -> throw new IllegalStateException("Flow paused before " + snapshot.nextNodeId());

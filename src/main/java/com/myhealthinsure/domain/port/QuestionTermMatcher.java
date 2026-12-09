@@ -16,13 +16,24 @@ public interface QuestionTermMatcher {
     /** The terms (and plan years) {@code question} names; {@link ClinicalTerms#isEmpty} when none. */
     ClinicalTerms match(String question);
 
-    /** The conditions the graph knows by these ICD-10 codes, as {@link #match} would name them. */
-    default List<String> conditionsCoded(Collection<String> icd10Codes) {
+    /**
+     * The conditions the graph knows by these ICD-10 codes that are a reason for any of
+     * {@code procedures}, as {@link #match} would name them.
+     */
+    default List<String> conditionsCoded(Collection<String> icd10Codes, Collection<String> procedures) {
         return List.of();
     }
 
-    /** Every condition the graph knows, as {@link #match} would name them. */
-    default List<String> knownConditions() {
+    /**
+     * Every condition the graph knows that is a reason for any of {@code procedures}, as
+     * {@link #match} would name them.
+     */
+    default List<String> knownConditions(Collection<String> procedures) {
         return List.of();
+    }
+
+    /** The {@code procedures} any of {@code conditions} is a reason for; all of them when none is. */
+    default List<String> proceduresFor(Collection<String> conditions, Collection<String> procedures) {
+        return List.copyOf(procedures);
     }
 }

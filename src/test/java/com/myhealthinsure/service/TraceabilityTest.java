@@ -173,7 +173,7 @@ class TraceabilityTest {
         var service = service(
                 new FakeCoverageLanguageModel(new ClinicalTerms(List.of(), List.of())),
                 matcher,
-                memberId -> List.of("M23.22"),
+                memberId -> List.of("M23.26"),
                 audited::add);
 
         MemberPrompt prompt = catchThrowableOfType(

@@ -2,6 +2,7 @@ package com.myhealthinsure.adapter.observability;
 
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationFilter;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -15,7 +16,7 @@ import tools.jackson.databind.json.JsonMapper;
  * Puts each model call's messages and reply on its span, where Langfuse shows them as the
  * generation's input and output. Register only when content capture is on: they hold
  * protected health information, and {@link ContentRedactingSpanExporter} keeps them from
- * every exporter but Langfuse's.
+ * every exporter not cleared to receive them.
  */
 public final class ChatContentObservationFilter implements ObservationFilter {
 
@@ -45,6 +46,10 @@ public final class ChatContentObservationFilter implements ObservationFilter {
 
     private static Map<String, String> message(Message message) {
         String text = message.getText();
-        return Map.of("role", message.getMessageType().getValue(), "content", text == null ? "" : text);
+        // Not Map.of: its order changes from run to run, and these are read in Langfuse as written.
+        Map<String, String> fields = new LinkedHashMap<>();
+        fields.put("role", message.getMessageType().getValue());
+        fields.put("content", text == null ? "" : text);
+        return fields;
     }
 }

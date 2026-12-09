@@ -175,6 +175,17 @@ class SpringAiCoverageLanguageModelTest {
                 .contains(CoveragePrompts.GRAPH_RECORD_SCOPE);
     }
 
+    /** Regression: passages with www.cigna.com but no insurer name were answered "Cigna". */
+    @Test
+    void theHandbookPromptNamesTheInsurerSoItIsNotGuessedFromAWebAddress() {
+        var model = new FakeChatModel();
+
+        adapter(model).answerFromHandbook("q", "See www.cigna.com/ifp-providers");
+
+        assertThat(model.synthesisPrompts).singleElement().asString()
+                .contains("The member's insurer is Boston Health and Life Insurance Co.");
+    }
+
     @Test
     void handbookAnswersAreNotGivenTheGraphScopeRule() {
         var model = new FakeChatModel();
@@ -214,5 +225,22 @@ class SpringAiCoverageLanguageModelTest {
 
         assertThat(model.synthesisPrompts).singleElement().asString()
                 .contains(SpringAiCoverageLanguageModel.NO_APPLICABLE_RULE);
+    }
+
+    @Test
+    void graphRecordsReachTheModelAsJsonWithIsoDates() {
+        assertThat(SpringAiCoverageLanguageModel.recordsJson(List.of(
+                        Map.of("plan_version", Map.of("validFrom", java.time.LocalDate.of(2026, 1, 1))))))
+                .isEqualTo("[{\"plan_version\":{\"validFrom\":\"2026-01-01\"}}]");
+    }
+
+    @Test
+    void malformedExtractionOutputMeansNoTerms() {
+        for (String reply : List.of("I can't help with that.", "{\"extracted_symptoms\": \"not a list\"}", "")) {
+            var model = new FakeChatModel();
+            model.extractionReply = reply;
+
+            assertThat(adapter(model).extractTerms("q").isEmpty()).as(reply).isTrue();
+        }
     }
 }

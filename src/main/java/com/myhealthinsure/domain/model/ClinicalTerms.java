@@ -9,8 +9,13 @@ import java.util.List;
  * "the plan year in effect today". Plan years are kept only if plausible ({@link #MIN_PLAN_YEAR}
  * to {@link #MAX_PLAN_YEAR}: not a CPT code or a dollar amount), distinct and sorted, at most
  * {@link #MAX_PLAN_YEARS} of them.
+ *
+ * @param otherBodySite the question names a procedure the graph knows, but at this body site, which
+ *     the graph has no rules for ("an ankle MRI", where the graph holds the knee MRI); it then has no
+ *     terms. "" otherwise
  */
-public record ClinicalTerms(List<String> symptoms, List<String> benefits, List<Integer> planYears) {
+public record ClinicalTerms(
+        List<String> symptoms, List<String> benefits, List<Integer> planYears, String otherBodySite) {
 
     public static final int MIN_PLAN_YEAR = 2000;
     public static final int MAX_PLAN_YEAR = 2100;
@@ -18,6 +23,7 @@ public record ClinicalTerms(List<String> symptoms, List<String> benefits, List<I
     public static final int MAX_PLAN_YEARS = 5;
 
     public ClinicalTerms {
+        otherBodySite = otherBodySite == null ? "" : otherBodySite;
         symptoms = symptoms == null ? List.of() : List.copyOf(symptoms);
         benefits = benefits == null ? List.of() : List.copyOf(benefits);
         planYears = planYears == null
@@ -30,8 +36,17 @@ public record ClinicalTerms(List<String> symptoms, List<String> benefits, List<I
                         .toList();
     }
 
+    public ClinicalTerms(List<String> symptoms, List<String> benefits, List<Integer> planYears) {
+        this(symptoms, benefits, planYears, "");
+    }
+
     public ClinicalTerms(List<String> symptoms, List<String> benefits) {
         this(symptoms, benefits, List.of());
+    }
+
+    /** A procedure at {@code bodySite}, which the graph has no rules for: no terms to search. */
+    public static ClinicalTerms atOtherBodySite(String bodySite, List<Integer> planYears) {
+        return new ClinicalTerms(List.of(), List.of(), planYears, bodySite);
     }
 
     public static ClinicalTerms none() {

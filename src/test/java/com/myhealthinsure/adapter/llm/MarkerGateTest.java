@@ -57,4 +57,27 @@ class MarkerGateTest {
 
         assertThat(String.join("", passed)).isEqualTo("Covered. Not NO_APPLICABLE_RULE.");
     }
+
+    @Test
+    void aMarkerClosingAnAnswerOnItsOwnLineIsDroppedHoweverItIsSplit() {
+        feed("Covered at 45%.", "\n\nNO_APP", "LICABLE_RULE", ".\n");
+
+        assertThat(String.join("", passed)).isEqualTo("Covered at 45%.");
+        assertThat(gate.declined()).isFalse();
+    }
+
+    @Test
+    void aLastLineThatOnlyStartsLikeTheMarkerIsPassedOn() {
+        feed("Covered.\nNO_", "T in 2025.");
+
+        assertThat(String.join("", passed)).isEqualTo("Covered.\nNO_T in 2025.");
+    }
+
+    @Test
+    void aWholeAnswersClosingMarkerIsRemoved() {
+        assertThat(MarkerGate.withoutClosingMarker("Covered.\nNO_APPLICABLE_RULE", "NO_APPLICABLE_RULE"))
+                .isEqualTo("Covered.");
+        assertThat(MarkerGate.withoutClosingMarker("Not NO_APPLICABLE_RULE", "NO_APPLICABLE_RULE"))
+                .isEqualTo("Not NO_APPLICABLE_RULE");
+    }
 }

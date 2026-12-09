@@ -211,10 +211,15 @@ public class CoverageWiring {
         return tracer.currentSpan().context().traceId();
     }
 
-    /** Whether member text goes to Langfuse: only when Langfuse is on and capture is asked for. */
+    /**
+     * Whether spans record member text: only when Langfuse or LangSmith is on with capture asked for.
+     * Each exporter not cleared for it removes it before sending ({@link LlmObservabilityWiring}).
+     */
     static boolean captureContent(AppProperties properties) {
         AppProperties.Langfuse langfuse = properties.langfuse();
-        return langfuse != null && langfuse.enabled() && langfuse.captureContent();
+        AppProperties.Langsmith langsmith = properties.langsmith();
+        return (langfuse != null && langfuse.receivesContent())
+                || (langsmith != null && langsmith.receivesContent());
     }
 
     private static ObservationRegistry observations(ObjectProvider<ObservationRegistry> observations) {

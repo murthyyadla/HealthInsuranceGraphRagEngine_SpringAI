@@ -10,7 +10,8 @@ import java.util.List;
 
 /**
  * An exporter that never sends {@link LangfuseAttributes#CONTENT}: put in front of every
- * exporter but Langfuse's, so prompts and answers reach Langfuse alone.
+ * exporter not cleared to receive prompts and answers (Jaeger always; Langfuse and LangSmith unless
+ * their capture is on).
  */
 public final class ContentRedactingSpanExporter implements SpanExporter {
 

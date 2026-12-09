@@ -4,3 +4,6 @@ build/
 database/
 .git/
 .idea/
+.venv/
+.dev-jwt/
+evals/

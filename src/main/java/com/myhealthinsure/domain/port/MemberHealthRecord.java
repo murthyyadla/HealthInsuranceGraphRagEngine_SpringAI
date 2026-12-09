@@ -9,7 +9,7 @@ import java.util.List;
  */
 public interface MemberHealthRecord {
 
-    /** No record is consulted: the flow answers from the question alone. */
+    /** No record is consulted: the flow asks the member which condition a procedure is for. */
     MemberHealthRecord NONE = memberId -> List.of();
 
     /**

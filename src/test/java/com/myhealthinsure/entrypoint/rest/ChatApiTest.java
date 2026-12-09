@@ -272,13 +272,13 @@ class ChatApiTest {
     }
 
     @Test
-    void theConditionPromptSuggestsAConditionTheGraphKnows() {
+    void theConditionPromptSuggestsTheConditionsTheGraphKnows() {
         var prompt = ChatController.prompt(new com.myhealthinsure.domain.model.MemberPrompt(
                 "c-1", com.myhealthinsure.domain.model.MemberPrompt.Kind.NAME_CONDITION,
                 List.of("Knee MRI Scan"), List.of("Lateral Meniscus Tear", "Medial Meniscus Tear")));
 
         assertThat(prompt.finalResponse()).isEqualTo("🩺 Which condition is the Knee MRI Scan for? Coverage "
-                + "depends on it. Reply with the condition, for example: Lateral Meniscus Tear.");
+                + "depends on it. Reply with the condition, for example: Lateral Meniscus Tear or Medial Meniscus Tear.");
         assertThat(prompt.awaiting()).isEqualTo("condition");
     }
 

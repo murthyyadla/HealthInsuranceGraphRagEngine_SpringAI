@@ -30,14 +30,14 @@ class FhirMemberHealthRecordTest {
             {"resourceType":"Bundle","entry":[
               {"resource":{"resourceType":"Condition",
                 "clinicalStatus":{"coding":[{"system":"http://terminology.hl7.org/CodeSystem/condition-clinical","code":"active"}]},
-                "code":{"coding":[{"system":"http://hl7.org/fhir/sid/icd-10-cm","code":"M23.22"},
+                "code":{"coding":[{"system":"http://hl7.org/fhir/sid/icd-10-cm","code":"M23.26"},
                                   {"system":"http://snomed.info/sct","code":"239720000"}]}}},
               {"resource":{"resourceType":"Condition",
                 "clinicalStatus":{"coding":[{"system":"http://terminology.hl7.org/CodeSystem/condition-clinical","code":"resolved"}]},
                 "code":{"coding":[{"system":"http://hl7.org/fhir/sid/icd-10-cm","code":"S83.2"}]}}},
               {"resource":{"resourceType":"Condition",
                 "clinicalStatus":{"coding":[{"system":"http://terminology.hl7.org/CodeSystem/condition-clinical","code":"active"}]},
-                "code":{"coding":[{"system":"http://hl7.org/fhir/sid/icd-10-cm","code":"M23.22; DROP"},
+                "code":{"coding":[{"system":"http://hl7.org/fhir/sid/icd-10-cm","code":"M23.26; DROP"},
                                   {"system":"http://hl7.org/fhir/sid/icd-10","code":"e11.9"}]}}}]}""";
 
     final List<String> requests = new CopyOnWriteArrayList<>();
@@ -74,7 +74,7 @@ class FhirMemberHealthRecordTest {
     void returnsTheValidatedIcd10CodesOfTheMembersActiveConditions() throws IOException {
         var record = serving(200, PATIENT, CONDITIONS);
 
-        assertThat(record.activeConditionCodes("M-1001")).containsExactly("M23.22", "E11.9");
+        assertThat(record.activeConditionCodes("M-1001")).containsExactly("M23.26", "E11.9");
         assertThat(requests).containsExactly(
                 "/fhir/Patient?identifier=urn%3Amyhealthinsure%3Amember%7CM-1001&_elements=id",
                 "/fhir/Condition?subject=Patient/1127728&clinical-status=active&_elements=code,clinicalStatus&_count=100");

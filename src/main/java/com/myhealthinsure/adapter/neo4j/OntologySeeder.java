@@ -3,6 +3,7 @@ package com.myhealthinsure.adapter.neo4j;
 import java.time.Duration;
 import java.time.Year;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.neo4j.driver.Driver;
@@ -59,8 +60,13 @@ public final class OntologySeeder {
         Ontology.NODE_STATEMENTS.forEach(s -> statements.add(new Query(s)));
         Ontology.RELATIONSHIP_STATEMENTS.forEach(s -> statements.add(new Query(s)));
         for (String planId : Ontology.planIds()) {
-            statements.add(new Query(Ontology.PLAN_STATEMENT,
-                    Map.of("plan_id", planId, "versions", Ontology.planVersions(planId))));
+            // Not Map.of: a plan without a type has a null plan_type, which leaves the property out.
+            Map<String, Object> parameters = new HashMap<>();
+            parameters.put("plan_id", planId);
+            parameters.put("plan_name", Ontology.planName(planId));
+            parameters.put("plan_type", Ontology.planType(planId).orElse(null));
+            parameters.put("versions", Ontology.planVersions(planId));
+            statements.add(new Query(Ontology.PLAN_STATEMENT, parameters));
         }
         return List.copyOf(statements);
     }

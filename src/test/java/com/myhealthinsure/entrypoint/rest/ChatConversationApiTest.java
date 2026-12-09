@@ -80,7 +80,7 @@ class ChatConversationApiTest {
                     FakeRetriever.returning(List.of()),
                     new OntologyTermMatcher(),
                     PlanCalendar.NONE,
-                    memberId -> List.of("M23.22"),
+                    memberId -> List.of("M23.26"),
                     Clock.systemUTC());
         }
     }
