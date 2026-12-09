@@ -28,6 +28,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.bsc.langgraph4j.checkpoint.MemorySaver;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -120,8 +121,13 @@ class MemberRecordFlowTest {
     final FakeRecord lateralTear = new FakeRecord(List.of("M23.22", "E11.9"), false);
     final FakeRecord nothingKnown = new FakeRecord(List.of("E11.9"), false);
 
+    /** Kept across service instances, like a database: a new instance is a restarted API. */
+    final InMemoryPausedConversations paused = new InMemoryPausedConversations();
+    final ConversationStore conversations = new ConversationStore(new MemorySaver(), paused);
+
     CoverageInquiryService service(QuestionTermMatcher matcher, MemberHealthRecord record) {
-        return CoverageInquiryService.build(llm, store, retriever, matcher, PlanCalendar.NONE, record, clock);
+        return CoverageInquiryService.build(
+                llm, store, retriever, matcher, PlanCalendar.NONE, record, clock, conversations);
     }
 
     static MemberPrompt promptFor(CoverageInquiryService service, String text, AuthContext auth, String conversationId) {
@@ -158,7 +164,19 @@ class MemberRecordFlowTest {
                 .startsWith(MRI_ONLY.text())
                 .contains("confirmed")
                 .contains("Lateral Meniscus Tear");
-        assertThat(service.waitingCount()).isZero();
+        assertThat(paused.size()).isZero();
+    }
+
+    @Test
+    void aFlowPausedBeforeARestartResumesInTheNewInstance() {
+        MemberPrompt approval = promptFor(service(new Vocabulary(), lateralTear), MRI_ONLY.text(), AUTH, null);
+
+        CoverageInquiryService restarted = service(new Vocabulary(), lateralTear);
+        CoverageAnswer result = reply(restarted, "yes", approval.conversationId());
+
+        assertThat(result.routingPath()).isEqualTo(RoutingPath.GRAPH);
+        assertThat(store.searches).containsExactly(List.of("Knee MRI Scan", "Lateral Meniscus Tear"));
+        assertThat(lateralTear.members).as("resumed, not rerun").hasSize(1);
     }
 
     @Test
@@ -213,7 +231,7 @@ class MemberRecordFlowTest {
         reply(service, "I don't know", which.conversationId());
 
         assertThat(store.searches).containsExactly(List.of("Knee MRI Scan"));
-        assertThat(service.waitingCount()).isZero();
+        assertThat(paused.size()).isZero();
     }
 
     @Test
@@ -225,7 +243,7 @@ class MemberRecordFlowTest {
 
         assertThat(result.question()).isEqualTo("Is an MRI covered for a torn meniscus?");
         assertThat(store.searches).containsExactly(List.of("Lateral Meniscus Tear", "Knee MRI Scan"));
-        assertThat(service.waitingCount()).isZero();
+        assertThat(paused.size()).isZero();
     }
 
     @Test
@@ -239,7 +257,7 @@ class MemberRecordFlowTest {
         assertThat(theirOwn.question()).as("answered as a question of their own").isEqualTo("yes");
         assertThat(theirOwn.routingPath()).isEqualTo(RoutingPath.HANDBOOK);
         assertThat(store.searches).isEmpty();
-        assertThat(service.waitingCount()).as("the first member's flow still waits").isEqualTo(1);
+        assertThat(paused.size()).as("the first member's flow still waits").isEqualTo(1);
     }
 
     @Test
@@ -252,7 +270,7 @@ class MemberRecordFlowTest {
 
         assertThat(result.question()).as("answered as a new question").isEqualTo("yes");
         assertThat(store.searches).as("the expired flow is not resumed").isEmpty();
-        assertThat(service.waitingCount()).isZero();
+        assertThat(paused.size()).isZero();
     }
 
     @Test

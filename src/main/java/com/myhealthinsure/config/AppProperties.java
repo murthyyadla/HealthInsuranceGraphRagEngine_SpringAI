@@ -8,7 +8,8 @@ import org.springframework.validation.annotation.Validated;
 /** Typed runtime configuration, bound once at startup from application.yaml and the environment. */
 @Validated
 @ConfigurationProperties(prefix = "app")
-public record AppProperties(Neo4j neo4j, Handbook handbook, Jwt jwt, Http http, Llm llm, Fhir fhir) {
+public record AppProperties(
+        Neo4j neo4j, Handbook handbook, Jwt jwt, Http http, Llm llm, Fhir fhir, Conversations conversations) {
 
     /** Defaults match docker-compose; for host runs set NEO4J_URI=bolt://localhost:7687. */
     public record Neo4j(
@@ -44,6 +45,18 @@ public record AppProperties(Neo4j neo4j, Handbook handbook, Jwt jwt, Http http, 
             Duration jwksTimeout) {}
 
     public record Http(List<String> allowedOrigins) {}
+
+    /**
+     * Where flows paused for a member's reply are kept. A blank {@code jdbcUrl} keeps them in
+     * memory, lost on restart; otherwise in that Postgres database, which outlives restarts and is
+     * shared by every API instance. {@code timeout} bounds connecting and each statement.
+     */
+    public record Conversations(String jdbcUrl, String user, String password, Duration timeout) {
+
+        public boolean inPostgres() {
+            return jdbcUrl != null && !jdbcUrl.isBlank();
+        }
+    }
 
     /**
      * The FHIR R4 server holding members' health records. A blank {@code baseUrl} turns the lookup

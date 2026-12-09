@@ -39,12 +39,18 @@ dependencies {
 
     // Agent flow
     implementation("org.bsc.langgraph4j:langgraph4j-core:$langgraph4jVersion")
+    // Durable checkpoints: flows paused for a member's reply survive restarts.
+    implementation("org.bsc.langgraph4j:langgraph4j-postgres-saver:$langgraph4jVersion")
+    // Connection pool for that saver (no Spring JDBC auto-configuration, so CLI commands need no database).
+    implementation("com.zaxxer:HikariCP")
 
     // Coverage graph
     implementation("org.neo4j.driver:neo4j-java-driver")
 
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation("org.springframework.boot:spring-boot-starter-security-test")
+    // In-memory SQL database for the paused-conversation table's tests.
+    testImplementation("com.h2database:h2")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 

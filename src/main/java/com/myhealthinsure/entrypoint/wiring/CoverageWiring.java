@@ -6,6 +6,7 @@ import com.myhealthinsure.adapter.neo4j.Neo4jDrivers;
 import com.myhealthinsure.adapter.neo4j.Neo4jGraphStore;
 import com.myhealthinsure.adapter.neo4j.OntologyPlanCalendar;
 import com.myhealthinsure.adapter.neo4j.OntologyTermMatcher;
+import com.myhealthinsure.adapter.postgres.PostgresConversations;
 import com.myhealthinsure.adapter.vectorstore.ChromaHandbookIndex;
 import com.myhealthinsure.adapter.vectorstore.ChromaStores;
 import com.myhealthinsure.adapter.vectorstore.VectorStoreHandbookRetriever;
@@ -14,7 +15,9 @@ import com.myhealthinsure.domain.port.CoverageLanguageModel;
 import com.myhealthinsure.domain.port.GraphStore;
 import com.myhealthinsure.domain.port.HandbookRetriever;
 import com.myhealthinsure.domain.port.MemberHealthRecord;
+import com.myhealthinsure.service.ConversationStore;
 import com.myhealthinsure.service.CoverageInquiryService;
+import com.myhealthinsure.service.agent.CoverageState;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.embedding.EmbeddingModel;
 import java.time.Clock;
@@ -22,7 +25,9 @@ import java.time.Duration;
 import java.util.function.Supplier;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.openai.OpenAiChatOptions;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
@@ -32,6 +37,8 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 @ConditionalOnWebApplication
 public class CoverageWiring {
+
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(CoverageWiring.class);
 
     /** One clock decides "today" for the graph lookup and the current plan year for the flow. */
     private static final Clock CLOCK = Clock.systemDefaultZone();
@@ -134,12 +141,38 @@ public class CoverageWiring {
         return new FhirMemberHealthRecord(fhir.baseUrl(), fhir.memberIdentifierSystem(), fhir.timeout());
     }
 
+    /** The Postgres store, when configured; closed with the application. */
+    @Bean(destroyMethod = "close")
+    @ConditionalOnExpression("!'${app.conversations.jdbc-url:}'.isBlank()")
+    PostgresConversations postgresConversations(AppProperties properties) {
+        AppProperties.Conversations conversations = properties.conversations();
+        return PostgresConversations.connect(
+                conversations.jdbcUrl(),
+                conversations.user(),
+                conversations.password(),
+                conversations.timeout(),
+                CoverageState.serializer());
+    }
+
+    /** Where paused flows are kept: Postgres when configured, otherwise this process's memory. */
+    @Bean
+    @ConditionalOnMissingBean(ConversationStore.class)
+    ConversationStore conversationStore(ObjectProvider<PostgresConversations> postgres) {
+        PostgresConversations store = postgres.getIfAvailable();
+        if (store == null) {
+            log.atWarn().log("Paused conversations kept in memory: a restart loses them (set CONVERSATIONS_JDBC_URL)");
+            return ConversationStore.inMemory();
+        }
+        return new ConversationStore(store.checkpoints(), store.paused());
+    }
+
     @Bean
     CoverageInquiryService coverageInquiryService(
             CoverageLanguageModel llm,
             GraphStore graphStore,
             HandbookRetriever retriever,
-            MemberHealthRecord memberRecord) {
+            MemberHealthRecord memberRecord,
+            ConversationStore conversations) {
         return CoverageInquiryService.build(
                 llm,
                 graphStore,
@@ -147,6 +180,7 @@ public class CoverageWiring {
                 new OntologyTermMatcher(),
                 new OntologyPlanCalendar(),
                 memberRecord,
-                CLOCK);
+                CLOCK,
+                conversations);
     }
 }

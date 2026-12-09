@@ -66,6 +66,13 @@ app:
     base-url: ${FHIR_BASE_URL:}
     member-identifier-system: ${FHIR_MEMBER_IDENTIFIER_SYSTEM:urn:myhealthinsure:member}
     timeout: ${FHIR_TIMEOUT:5s}
+  conversations:
+    # Flows paused for a member's reply (LangGraph4j checkpoints). Blank = in memory, lost on
+    # restart. docker-compose sets jdbc:postgresql://postgres:5432/myhealthinsure.
+    jdbc-url: ${CONVERSATIONS_JDBC_URL:}
+    user: ${POSTGRES_USER:myhealthinsure}
+    password: ${POSTGRES_PASSWORD:myhealthinsure}
+    timeout: ${POSTGRES_TIMEOUT:5s}
   http:
     allowed-origins: ${ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:3000,http://localhost:8000,http://127.0.0.1:8000}
 

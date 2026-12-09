@@ -122,8 +122,20 @@ for the member** (LangGraph4j interrupt, state kept per conversation in a checkp
 A pause is returned with HTTP 200 as `{"final_response", "conversation_id", "awaiting"}` (on
 `/chat/stream`, a `prompt` event). The member's next message, sent with that `conversation_id`,
 resumes the flow where it stopped. A paused flow belongs to the member who started it and waits 15
-minutes (in memory: a restart drops it); a message that is a new question (it names a procedure or
-a plan year) starts over instead.
+minutes; a message that is a new question (it names a procedure or a plan year) starts over instead.
+
+Paused flows are kept in **Postgres** (`postgres` service in docker-compose), so they survive API
+restarts and are shared by every API instance:
+
+| Table | Holds |
+|---|---|
+| `lg4jthread`, `lg4jcheckpoint` | LangGraph4j's checkpoints (`PostgresSaver`): the flow's state, by conversation id |
+| `paused_conversation` | who each paused flow waits for, what they were asked, and until when |
+
+Finished flows' checkpoints are deleted within a minute (they hold the approved condition). Without
+`CONVERSATIONS_JDBC_URL` they are kept in memory and a restart loses them. `POSTGRES_TIMEOUT`
+(default 5s) bounds connecting and each statement. The real-database test runs with
+`TEST_POSTGRES_URL=jdbc:postgresql://localhost:5432/myhealthinsure ./gradlew test`.
 
 A member is the `Patient` whose identifier is `urn:myhealthinsure:member|<member_id>`. Only ICD-10
 codes are read, and they are never logged (only counts). The record is off unless `FHIR_BASE_URL`

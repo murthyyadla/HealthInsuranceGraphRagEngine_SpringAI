@@ -27,6 +27,23 @@ services:
     volumes:
       - ./database:/data
 
+  postgres:
+    image: postgres:17-alpine
+    container_name: myhealthinsure_postgres_container
+    environment:
+      - POSTGRES_DB=myhealthinsure
+      - POSTGRES_USER=${POSTGRES_USER:-myhealthinsure}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-myhealthinsure}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d myhealthinsure"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   api:
     build: .
     container_name: myhealthinsure_spring_container
@@ -47,6 +64,10 @@ services:
       - HANDBOOK_PDF_PATH=/app/data/BenefitSummary.pdf
       # Off when unset; the public HAPI test server is https://hapi.fhir.org/baseR4 (synthetic data only).
       - FHIR_BASE_URL=${FHIR_BASE_URL:-}
+      # Flows paused for a member's reply survive restarts (LangGraph4j PostgresSaver).
+      - CONVERSATIONS_JDBC_URL=${CONVERSATIONS_JDBC_URL:-jdbc:postgresql://postgres:5432/myhealthinsure}
+      - POSTGRES_USER=${POSTGRES_USER:-myhealthinsure}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-myhealthinsure}
     volumes:
       - ../HealthInsurenceGraphRagEngine/data:/app/data:ro
     depends_on:
@@ -54,6 +75,8 @@ services:
         condition: service_healthy
       chroma:
         condition: service_started
+      postgres:
+        condition: service_healthy
 
   react-ui:
     build: ../HealthInsurenceGraphRagEngine/frontend
@@ -66,3 +89,4 @@ services:
 volumes:
   neo4j_data:
   neo4j_logs:
+  postgres-data:

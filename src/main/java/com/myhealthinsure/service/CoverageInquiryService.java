@@ -7,6 +7,7 @@ import com.myhealthinsure.domain.model.ClinicalTerms;
 import com.myhealthinsure.domain.model.CoverageAnswer;
 import com.myhealthinsure.domain.model.CoverageQuestion;
 import com.myhealthinsure.domain.model.MemberPrompt;
+import com.myhealthinsure.domain.model.PausedConversation;
 import com.myhealthinsure.domain.port.AnswerTokens;
 import com.myhealthinsure.domain.port.CoverageLanguageModel;
 import com.myhealthinsure.domain.port.GraphStore;
@@ -21,18 +22,16 @@ import com.myhealthinsure.service.agent.MemberReplies;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Comparator;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletionException;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.atomic.AtomicReference;
 import org.bsc.langgraph4j.CompiledGraph;
 import org.bsc.langgraph4j.GraphInput;
 import org.bsc.langgraph4j.GraphRunnerException;
 import org.bsc.langgraph4j.RunnableConfig;
-import org.bsc.langgraph4j.checkpoint.MemorySaver;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -47,21 +46,19 @@ public final class CoverageInquiryService {
 
     /** How long a paused flow waits for the member's reply. */
     public static final Duration REPLY_WINDOW = Duration.ofMinutes(15);
-    /** At most this many flows wait at once; past it, the one expiring soonest is dropped. */
-    static final int MAX_WAITING = 10_000;
-
-    /** A flow paused for a member's reply. */
-    private record Waiting(String memberId, MemberPrompt.Kind kind, Instant expires) {}
+    /** How often expired paused flows are cleared away (a claim checks expiry itself). */
+    static final Duration SWEEP_INTERVAL = Duration.ofMinutes(1);
 
     private final FlowPorts ports;
-    /** The paused flows' state, by conversation id. Shared by every compiled flow. */
-    private final MemorySaver conversations = new MemorySaver();
-    private final Map<String, Waiting> waiting = new ConcurrentHashMap<>();
+    /** The paused flows' state and who they wait for. Shared by every compiled flow. */
+    private final ConversationStore conversations;
+    private final AtomicReference<Instant> lastSweep = new AtomicReference<>(Instant.MIN);
     private final CompiledGraph<CoverageState> flow;
 
-    private CoverageInquiryService(FlowPorts ports) {
+    private CoverageInquiryService(FlowPorts ports, ConversationStore conversations) {
         this.ports = ports;
-        this.flow = CoverageGraph.build(ports, conversations, AnswerTokens.NONE);
+        this.conversations = conversations;
+        this.flow = CoverageGraph.build(ports, conversations.checkpoints(), AnswerTokens.NONE);
     }
 
     /** Every question's terms are extracted by the model; the current year is the system's. */
@@ -111,8 +108,21 @@ public final class CoverageInquiryService {
             PlanCalendar calendar,
             MemberHealthRecord memberRecord,
             Clock clock) {
+        return build(llm, graphStore, retriever, matcher, calendar, memberRecord, clock, ConversationStore.inMemory());
+    }
+
+    /** As above, keeping paused flows in {@code conversations}, e.g. a database that outlives restarts. */
+    public static CoverageInquiryService build(
+            CoverageLanguageModel llm,
+            GraphStore graphStore,
+            HandbookRetriever retriever,
+            QuestionTermMatcher matcher,
+            PlanCalendar calendar,
+            MemberHealthRecord memberRecord,
+            Clock clock,
+            ConversationStore conversations) {
         return new CoverageInquiryService(
-                new FlowPorts(llm, graphStore, retriever, matcher, calendar, memberRecord, clock));
+                new FlowPorts(llm, graphStore, retriever, matcher, calendar, memberRecord, clock), conversations);
     }
 
     /** The underlying LangGraph4j graph, e.g. for drawing it. */
@@ -156,9 +166,9 @@ public final class CoverageInquiryService {
                 .log("Coverage question received");
         dropExpired();
         CompiledGraph<CoverageState> run =
-                tokens == AnswerTokens.NONE ? flow : CoverageGraph.build(ports, conversations, tokens);
+                tokens == AnswerTokens.NONE ? flow : CoverageGraph.build(ports, conversations.checkpoints(), tokens);
 
-        Optional<Waiting> paused = claim(conversationId, auth);
+        Optional<PausedConversation> paused = claim(conversationId, auth);
         String threadId;
         GraphInput input;
         if (paused.isPresent() && repliesTo(paused.get().kind(), question.text())) {
@@ -197,17 +207,23 @@ public final class CoverageInquiryService {
         return answer;
     }
 
-    /** The flow paused for this member under {@code conversationId}, removed so only one reply resumes it. */
-    private Optional<Waiting> claim(String conversationId, AuthContext auth) {
+    /**
+     * The flow paused for this member under {@code conversationId}, removed so only one reply
+     * resumes it. An expired one is dropped.
+     */
+    private Optional<PausedConversation> claim(String conversationId, AuthContext auth) {
         if (conversationId == null) {
             return Optional.empty();
         }
-        Waiting candidate = waiting.get(conversationId);
-        if (candidate == null || !candidate.memberId().equals(auth.memberId())) {
-            log.atInfo().addKeyValue("conversation_id", conversationId).log("No paused flow for this conversation");
-            return Optional.empty();
+        Optional<PausedConversation> claimed = conversations.paused().claim(conversationId, auth.memberId());
+        if (claimed.isPresent() && claimed.get().expiredAt(ports.clock().instant())) {
+            release(conversationId);
+            claimed = Optional.empty();
         }
-        return waiting.remove(conversationId, candidate) ? Optional.of(candidate) : Optional.empty();
+        if (claimed.isEmpty()) {
+            log.atInfo().addKeyValue("conversation_id", conversationId).log("No paused flow for this conversation");
+        }
+        return claimed;
     }
 
     /**
@@ -247,7 +263,8 @@ public final class CoverageInquiryService {
                     threadId, MemberPrompt.Kind.NAME_CONDITION, state.procedures(), state.exampleConditions());
             default -> throw new IllegalStateException("Flow paused before " + snapshot.nextNodeId());
         };
-        await(threadId, new Waiting(state.memberId(), prompt.kind(), ports.clock().instant().plus(REPLY_WINDOW)));
+        conversations.paused().save(new PausedConversation(
+                threadId, state.memberId(), prompt.kind(), ports.clock().instant().plus(REPLY_WINDOW)));
         log.atInfo()
                 .addKeyValue("member_id", state.memberId())
                 .addKeyValue("conversation_id", threadId)
@@ -256,42 +273,27 @@ public final class CoverageInquiryService {
         throw new MemberInputNeededException(prompt);
     }
 
-    private void await(String threadId, Waiting entry) {
-        if (waiting.size() >= MAX_WAITING) {
-            waiting.entrySet().stream()
-                    .min(Comparator.comparing(e -> e.getValue().expires()))
-                    .ifPresent(oldest -> {
-                        if (waiting.remove(oldest.getKey(), oldest.getValue())) {
-                            release(oldest.getKey());
-                        }
-                    });
-        }
-        waiting.put(threadId, entry);
-    }
-
+    /** Clears away expired paused flows, at most once per {@link #SWEEP_INTERVAL}. */
     private void dropExpired() {
         Instant now = ports.clock().instant();
-        waiting.forEach((id, entry) -> {
-            if (entry.expires().isBefore(now) && waiting.remove(id, entry)) {
-                release(id);
-                log.atInfo().addKeyValue("conversation_id", id).log("Paused flow expired");
-            }
-        });
+        Instant last = lastSweep.get();
+        if (now.isBefore(last.plus(SWEEP_INTERVAL)) || !lastSweep.compareAndSet(last, now)) {
+            return;
+        }
+        for (String id : conversations.paused().removeExpired(now)) {
+            release(id);
+            log.atInfo().addKeyValue("conversation_id", id).log("Paused flow expired");
+        }
     }
 
     /** Drops a flow's saved state. */
     private void release(String threadId) {
         try {
-            conversations.release(RunnableConfig.builder().threadId(threadId).build());
+            conversations.checkpoints().release(RunnableConfig.builder().threadId(threadId).build());
         } catch (Exception e) {
             // Nothing saved for this thread: it finished, or never paused.
             log.atDebug().addKeyValue("conversation_id", threadId).log("No saved flow state to release");
         }
-    }
-
-    /** How many flows are paused for a reply. */
-    int waitingCount() {
-        return waiting.size();
     }
 
     /**

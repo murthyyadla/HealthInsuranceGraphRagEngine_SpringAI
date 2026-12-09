@@ -7,6 +7,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.bsc.langgraph4j.serializer.StateSerializer;
+import org.bsc.langgraph4j.serializer.std.ObjectStreamStateSerializer;
 import org.bsc.langgraph4j.state.AgentState;
 
 /** LangGraph4j state for one coverage inquiry. Every key is last-write-wins. */
@@ -38,6 +40,11 @@ public final class CoverageState extends AgentState {
 
     public CoverageState(Map<String, Object> data) {
         super(data);
+    }
+
+    /** How a checkpoint stores this state: Java serialization of its values. */
+    public static StateSerializer<CoverageState> serializer() {
+        return new ObjectStreamStateSerializer<>(CoverageState::new);
     }
 
     public static Map<String, Object> initial(String question, AuthContext auth) {
