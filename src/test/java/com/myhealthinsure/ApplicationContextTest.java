@@ -103,6 +103,16 @@ class ApplicationContextTest {
                 .hasRootCauseMessage("JWT_JWKS_URL must be set: the chat API only accepts verified tokens.");
     }
 
+    @Test
+    void enoughPassagesAreReadByDefaultToIncludeOneRankedThird() {
+        // Regression: "What is the family deductible?" was answered $9,800, the drug deductible. The
+        // passage with the overall one ($6,500) ranked third, and only two were read.
+        try (ConfigurableApplicationContext context = start(with())) {
+            assertThat(context.getBean(com.myhealthinsure.config.AppProperties.class).handbook().topK())
+                    .isGreaterThan(3);
+        }
+    }
+
     static final String[] BOTH = {
         "--app.langfuse.otlp-endpoint=http://127.0.0.1:1/api/public/otel/v1/traces",
         "--app.langfuse.public-key=pk", "--app.langfuse.secret-key=sk", "--app.langfuse.capture-content=true",

@@ -36,7 +36,9 @@ app:
     database: ${CHROMA_DATABASE:default_database}
     collection: ${CHROMA_COLLECTION:langchain}
     timeout: ${CHROMA_TIMEOUT:10s}
-    top-k: ${RETRIEVER_K:2}
+    # Passages per question. At 2, a similar amount could hide the right one: the family drug
+    # deductible ranked above the overall family deductible, which came third (2026-12-09).
+    top-k: ${RETRIEVER_K:5}
     pdf-path: ${HANDBOOK_PDF_PATH:data/BenefitSummary.pdf}
     chunk-size-tokens: ${HANDBOOK_CHUNK_SIZE_TOKENS:150}
     # The seeded plan (Ontology.java) the handbook PDF describes; chunks are tagged with it, name it
